@@ -1,0 +1,218 @@
+{
+  "schema": 5,
+  "model": "2.1.0",
+  "revision": "1-1796910300000",
+  "asof": "2026-12-10T13:45:00.000Z",
+  "delivery": "2026-12-10T14:00:00.000Z",
+  "valid_until": "2026-12-10T14:30:00.000Z",
+  "last_fetch": "2026-12-10T13:45:00.000Z",
+  "last_ok": "2026-12-10T13:45:00.000Z",
+  "provider": {
+    "active": "tankpuls",
+    "errors": [],
+    "tk_ready": false,
+    "backoff": {}
+  },
+  "source": "Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/",
+  "settings": {
+    "fuel": "super_plus",
+    "base": "e5",
+    "offset_eur": 0.08,
+    "wait_ct": 2,
+    "hours": [
+      "07:00",
+      "22:00"
+    ],
+    "deadline": null,
+    "task_times": [
+      "09:00",
+      "15:00"
+    ]
+  },
+  "quality": {
+    "grade": "INSUFFICIENT",
+    "flags": [
+      "LOW_COVERAGE",
+      "WARMUP"
+    ],
+    "coverage24_pct": 1,
+    "days": 0
+  },
+  "decision": {
+    "action": "DATENLAGE_UNZUREICHEND",
+    "reason": "OBSERVATIONS_ONLY",
+    "pick": null,
+    "today": null,
+    "later": null,
+    "advantage_ct": null,
+    "noise_ct": 0
+  },
+  "station_plan": {
+    "directory": {
+      "s1": {
+        "id": "00000000-0000-4000-8000-000000000101",
+        "name": "Station 1",
+        "address": "Musterweg 1, 00000 Beispielstadt",
+        "distance_m": 500,
+        "roz98": "confirmed"
+      },
+      "s2": {
+        "id": "00000000-0000-4000-8000-000000000102",
+        "name": "Station 2",
+        "address": "Musterweg 2, 00000 Beispielstadt",
+        "distance_m": 800,
+        "roz98": "unknown"
+      }
+    },
+    "current": [
+      {
+        "ref": "s1",
+        "observed_base_eur": 1.799,
+        "target_eur": 1.879,
+        "observed_at": "2026-12-10T13:45:00.000Z",
+        "price_since": "2026-12-10T13:43:20.000Z",
+        "source_seen": "2026-12-10T13:40:00.000Z",
+        "confirmed": true,
+        "not_after": "22:00"
+      },
+      {
+        "ref": "s2",
+        "observed_base_eur": 1.802,
+        "target_eur": 1.882,
+        "observed_at": "2026-12-10T13:45:00.000Z",
+        "price_since": "2026-12-10T13:43:20.000Z",
+        "source_seen": "2026-12-10T13:40:00.000Z",
+        "confirmed": false,
+        "not_after": "22:00"
+      }
+    ],
+    "unverified": [],
+    "days_ahead": []
+  },
+  "profile_since": null,
+  "profile_from": null,
+  "stats": {
+    "open": 6,
+    "p10_base_eur": 1.801,
+    "drift_ct": null
+  },
+  "evaluation": {
+    "issues": 0,
+    "abstained": 0,
+    "horizon": [
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      },
+      {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null
+      }
+    ],
+    "decisions": {
+      "due": 0,
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "missing_pct": null,
+      "mae_ct": null,
+      "regret_ct": null
+    },
+    "vs_today": {
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "delta_ct": null
+    },
+    "vs_yesterday": {
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "delta_ct": null
+    },
+    "shadow_vs_primary": {
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "delta_ct": null,
+      "different": 0
+    },
+    "shadow_decisions": {
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "delta_ct": null
+    },
+    "ai_vs_local": {},
+    "ai_recent": [],
+    "slot_diagnostic": {
+      "days": 0,
+      "n": 0,
+      "mae_ct": null,
+      "naive_mae_ct": null
+    },
+    "shadow_days": 0,
+    "shadow_since": null
+  },
+  "schedule_advice": [],
+  "regional": null,
+  "history_status": null,
+  "special_dates": [],
+  "feedback_enabled": false,
+  "issue": "2026-12-10@15:00"
+}

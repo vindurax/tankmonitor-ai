@@ -1,0 +1,85 @@
+# Architektur und fachliche Entscheidungen
+
+Der Sammler läuft als gebundenes Google Apps Script. Tabellen und Drive sind seine persistenten Ziele. Jede Installation beobachtet einen Suchraum und eine Basisreihe. Eine KI ist für den Betrieb des lokalen Modells optional. Die öffentliche Oberfläche besteht aus acht Editorfunktionen. Interne Funktionen enden mit `_`. [Apps Script V8](https://developers.google.com/apps-script/guides/v8-runtime) führt die Quelldateien im selben Geltungsbereich aus. Die Dateien haben keine Seiteneffekte beim Laden.
+
+| Modul unter `src/` | Verantwortung |
+| --- | --- |
+| `Main.gs` | Ablauf, Sperre, Trigger, Importauftrag, kontrollierte Fehler |
+| `Config.gs`, `Common.gs` | Prüfung der Einstellungen, Zeitumrechnung, Preiseinheiten und Statistik |
+| `ApiClient.gs` | HTTP, Fehlerklassen, Wartezeiten, Quellenwahl |
+| `TankPuls.gs`, `Tankerkoenig.gs`, `Stations.gs` | Formate, Stammdaten, Zuordnung der Stations-IDs |
+| `History.gs` | Preisintervalle, Kaltstart, eigene Verfügbarkeitszeit |
+| `Availability.gs`, `DecisionPolicy.gs` | Öffnungszeiten, Zulässigkeit, Stationsauswahl und Urteil |
+| `PriceAnalyzer.gs` | Niveau, Tagesform, Trend und Brucherkennung |
+| `Evaluation.gs` | Festgeschriebene Entscheidungen, Vergleichsverfahren und Zeitvorschläge |
+| `AiPayloadBuilder.gs` | Qualität, Optionen, separates Vergleichsmodell und Exportvertrag |
+| `SheetRepository.gs`, `StatePublisher.gs` | Generation, Aufbewahrung, persistente Zeilen, Sheet- und Drive-Version |
+| `Dashboard.gs`, `Notifications.gs`, `Feedback.gs` | Darstellung, Meldungen, optionaler Rückkanal |
+| `SelfTest.gs` | Offline-Prüfungen im Editor |
+
+## Zeit und Kausalität
+
+Vier Zeitpunkte haben unterschiedliche Bedeutung. `priceTs` bezeichnet den Beginn der Gültigkeit eines gemeldeten Preises. `lastSeenAt` kennzeichnet die letzte Bestätigung durch die Quelle. `received_ms` ist der Zeitpunkt nach Eingang und Normalisierung. `available` im Prognoseprotokoll bezeichnet die Erstellung des lokalen Vorschlags. Die tatsächliche Zustellung beim Empfänger kann später liegen.
+
+Der Sammler ordnet jede Messung nach absoluter UTC-Viertelstunde ein. Die zweite Stunde im Herbst erzeugt eigene Buckets. Kalender, Profiltage, Fenster und Termine folgen `Europe/Berlin`. Der Zeitvergleich erfolgt **vor** der Gruppierung. Ein um 15:14 Uhr eingegangener Preis kann eine Entscheidung für 15:00 Uhr niemals ändern. Ein importierter Wert muss auch schon eingelesen worden sein. Das Script bestimmt die nächste geplante Zustellung innerhalb von 45 Minuten, andernfalls verwendet es die aktuelle Zeit. Der früheste Start ist die nächste Viertelstunde ab Bezugspunkt plus 30 Minuten, inklusive Sekundenrest.
+
+`Forecasts` hält im Umfeld beider Zustellungen mehrere Revisionen vor. Die Bewertung nimmt je Tag und Uhrzeit die jüngste rechtzeitig erstellte Revision mit maximal 45 Minuten alten Eingangsdaten. Spätere Revisionen bis etwa 20 Minuten nach dem Termin sind nur für die Bewertung einer tatsächlich darauf beruhenden KI-Wahl relevant. Fehlt vor dem Stichtag jede Revision, gibt es keine rekonstruierte Entscheidung. Die Zahl der protokollierten Termine ist daher separat gegen die geplante Laufzahl zu prüfen. Das Protokoll erfasst, was lokal ausgewählt wurde. Ob ein Client es wirklich zugestellt hat, bleibt eine eigene Frage.
+
+## Datenpfad und Wiederanlauf
+
+```mermaid
+flowchart TD
+  L["Sperre und Konfiguration"] --> B{"Messung dieses Intervalls vorhanden?"}
+  B -->|Nein| H["Quelle mit begrenzter Wartezeit"]
+  H --> S["Stammdaten und ID-Verzeichnis sichern"]
+  S --> J["Snapshot schreiben und flush"]
+  B -->|Ja| R{"Veröffentlichung offen?"}
+  R -->|Nein| I["Import, Metadaten oder Rückmeldungen"]
+  R -->|Ja| P["Fehlende Ausgabe nachholen"]
+  J --> P
+  P --> F["Prognose und State prüfen"]
+  F --> A["Sheet und Dashboard"]
+  A --> D["Optional privates Drive-JSON"]
+  D --> M["Alarm prüfen und Fortschritt sichern"]
+```
+
+Ein [Script Lock](https://developers.google.com/apps-script/reference/lock/lock) verhindert konkurrierende Arbeit im selben Projekt. Vor Freigabe werden ausstehende Tabellenänderungen abgeschlossen. Die Zuordnung von Stations-ID zu kompaktem Index steht in `Control.keys`. Das Verzeichnis wird vor dem Snapshot geschrieben. Die Preisspalte enthält wechselnde Index-Preis-Paare. Über 480 Einträgen können einzelne IDs direkt als Strings erscheinen. Die Kombination aus Generation und Antwortzeit ergibt eine Revision.
+
+Die zuletzt geschriebene Messzeile und die Marker `sheetRev` und `driveRev` zeigen, welcher Schritt fehlt. Ein Fehler nach dem Snapshot wird im selben Intervall ohne neuen Preisabruf repariert. Bei neuer Viertelstunde hat die neuere Messung Vorrang. Wiederholte Drive-Schreibvorgänge verwenden dieselbe ID und denselben Inhalt. Ein fehlerhafter oder zu großer State wird vor der ersten Ausgabe abgewiesen. Zwischen den Google-Diensten existiert keine verteilte Transaktion. Ein Abbruch vor dem ersten dauerhaften Snapshot kann einen erneuten Abruf erfordern. Ein Abbruch direkt zwischen Dateianlage und Speicherung der Drive-ID kann eine verwaiste Datei hinterlassen. Die Mailreservierung bevorzugt Schutz vor Duplikaten gegenüber garantierter Zustellung.
+
+Die private Konfigurationssignatur und ihre Generation stehen in `TM_CONTEXT`. Alte Populationen fließen weder in Abdeckung noch Preisstatistik, Bewertung, Import oder Stationsverzeichnis der aktuellen Generation ein. Nach 28 × 24 Stunden werden alte Messungen, Prognosen und akzeptierte Rückmeldungen beim nächsten Messlauf entfernt. Importierte Intervalle werden zusätzlich an der Untergrenze gekürzt. Tagesauswertungen werden einmal pro lokalem Tag erneuert. Systemtabellen dürfen nicht manuell umsortiert werden. Google-Versionshistorie, Inbox, KI-Verlauf und versandte E-Mails unterliegen eigenen Aufbewahrungsregeln.
+
+## Quellen und Plausibilität
+
+Die TankPuls-Umkreissuche liefert ganzzahlige Tausendstel Euro. Bei Tankerkönig werden Eurobeträge einmal gerundet. `externalId` verbindet eine TankPuls-ID mit der Tankerkönig-ID. Ohne eindeutige Verbindung bleibt die ID im Namensraum `tp:`. Ein später verfügbarer Alias kann alte Messungen zusammenführen. Bereits eingefrorene Entscheidungen bleiben unverändert. Namens- und Adressähnlichkeit reicht für eine Identität nicht aus.
+
+Offene Stationen mit gültigem Preis zwischen 500 und 10.000 Tausendstel Euro gehen in die Messreihe ein. Bei mindestens fünf Preisen wird ein isolierter Wert verworfen, wenn er zugleich um über 40 ct/l und mehr als 25 % vom Median abweicht. Ein stabiler Preis kann seit Tagen gelten. Unplausible Zeitstempel, deutlich zukünftige Angaben und mehr als 36 Stunden unbestätigte Stationen ohne jüngeren Preis werden getrennt geprüft. Fehlende Quellzeitpunkte und ein gleichförmiger Feed bleiben diagnostische Unsicherheiten.
+
+Ein Quellenwechsel bei zu geringer gemeinsamer Stationsmenge, zu langer Lücke oder starkem Preissprung führt zu einer zeitweisen Sperre und getrennten Trainingsreihen. [HTTP-Aufrufe](https://developers.google.com/apps-script/reference/url-fetch/url-fetch-app) verwenden zwölf Sekunden je Anfrage, keine Weiterleitungen und bei Bedarf `Retry-After` mit Backoff. Neue Live- oder Regionalaufrufe werden nur im anfänglichen 45-Sekunden-Budget begonnen. Eine eigene Gebühren- oder Laufzeitgarantie folgt daraus nicht. Die Reserve nutzt eine eigene Freigabe und mindestens fünf Minuten Abstand zum vorigen direkten Tankerkönig-Aufruf.
+
+## Prognose und Warteentscheidung
+
+1. **Datenbasis.** Bei mindestens drei nutzbaren Preisen gilt ein Slot als ausreichend besetzt. Pro Tag müssen mindestens 80 % des konfigurierten Zeitbereichs belegt sein. Eine Stationsreihe benötigt mindestens acht Slots pro Tag und vier jüngere Profiltage. Für ein beobachtbares Stundenfenster genügen vier Viertelstundenwerte.
+2. **Niveau.** Für jede Station wird der Tagesmedian abgezogen. Der Median der letzten bis zu vier geeigneten Messungen nach Abzug des typischen Zeiteffekts verankert die aktuelle Prognose. Das ersatzweise herangezogene Tagesniveau ist höchstens zwei Tage alt.
+3. **Form.** Die Basis nutzt sieben zurückliegende Kalendertage. Innerhalb der Gruppe Werktag bzw. Wochenende sind mindestens drei Tage erforderlich, ansonsten wird gemischt. Feiertage werden bei der Profilbildung konservativ behandelt. Slot-Effekte benötigen mindestens drei und mindestens 60 % der gewählten Tage. Ein erreichtes Wochenendprofil ist bei sieben Tagen unmöglich und wird deshalb im Vertrag als `mixed` kenntlich.
+4. **Trend.** Zeitgleiche Preisunterschiede derselben Stationen werden je Tagespaar zusammengefasst. Der Median der Tagessteigungen wird auf ±2,5 ct/l je Tag begrenzt, halbiert und für höchstens zwei Tage fortgeschrieben. Damit ist der siebte Tag keine lineare Langfristextrapolation.
+5. **Fenster.** Der Score ist der größte der vier modellierten oberen Quartile im Intervall [Beginn, Beginn + 60 Minuten). Vier Messpunkte bilden keine durchgehende Preisgarantie. Öffnungszeiten müssen zusätzlich einen 15-Minuten-Puffer abdecken. Eine bekannte Sonderschließung begrenzt auch `not_after`. Die beste bestätigte Wahl bleibt erhalten. Bei geringerem Preis erscheint daneben ein ungeprüftes Angebot. Für die heute zuerst gewählte Station wird, soweit möglich, ein späteres nicht überlappendes Fenster berechnet.
+6. **Entscheidung.** Der Vergleich nutzt den gerundeten Basisscore. Bei ROZ 98 werden für ein festes Urteil bestätigte Angebote verlangt. `ABWARTEN` benötigt bei ausreichender Datenqualität eine positive Differenz mindestens in Höhe von `wait_ct`, oberhalb der Fehlerschätzung und mit jüngeren Preisankern. Die Fehlerschätzung nutzt zunächst einen zeitlich getrennten Stations- und Slotvergleich, später ab fünf Zieltagen den Fehler der für heute gewählten Stunde. Das ist eine Heuristik. Für einzelne Fernhorizonte ist die Unsicherheit nicht kalibriert. Eine harte Frist beschränkt alle Kandidaten.
+
+### Modell C
+
+Im Basismodell können zwei deutlich abweichende Tage nach vier Vergleichstagen einen Bruch auslösen. C prüft bis zu 28 Kalendertage und hält am kurzen Preisniveau fest. Für einen Neustart der längeren Form müssen drei vergleichbare Tage in mindestens einem Viertel der gemeinsamen Slots auf derselben Seite des früheren Profils liegen. Der Abstand muss dort jeweils mindestens 1,2 ct/l erreichen, der Gesamtabstand im oberen Quartil mindestens 1,5 ct/l. Erfordert werden mindestens 24 vergleichbare Slots. Diese Annahme wird ausschließlich im Vergleichsmodell genutzt.
+
+C wird zu den Entscheidungsterminen unter den Freigabebedingungen des Basismodells berechnet. Das misst seine relative Auswahl auf gemeinsam zugelassenen Fällen. Ob C zusätzlich an vom Basismodell gesperrten Tagen nützliche Empfehlungen leisten würde, ist damit offen. Es gibt keine automatische Beförderung.
+
+## Bewertung
+
+`plan_` und `choose_` erzeugen die tatsächlichen Vorschläge. Der Sammler speichert Modellversion, Bewertungszeit, Stationsidentitäten, Sortimentsstand, Entfernung, erlaubte Startintervalle und ausgewählte Scores. Die spätere Prüfung verwendet diese Intervalle. Neu gemeldete Öffnungszeiten und heutige Ausschlüsse ersetzen sie nicht. Für die Regel `ABWARTEN` zählt das damals fest gewählte spätere Fenster, selbst wenn ein neuer Task am Folgetag anders entscheidet.
+
+Der realisierte Preis einer Stunde ist das Maximum der vier abgerufenen Basispreise. Der Mehrpreis entspricht der Differenz zur besten vollständig beobachtbaren zulässigen Stunde. Fehlt ein eigener Messpunkt, zählt die Wahl als nicht überprüfbar. Bei einem vollständig unbeobachteten zulässigen Tag fehlt die siebentägige Referenz. Ausfälle innerhalb eines teilweise beobachtbaren Tages können das scheinbare Optimum verzerren. Für bestätigte Entscheidungen werden auch rückblickend nur damals bestätigte Stationen als Referenz betrachtet. Der Aufschlag für ROZ 98 ist nicht Gegenstand der Erfolgsmessung.
+
+Die Vergleiche nutzen den Kauf im ursprünglich gewählten heutigen Fenster, die Wiederholung der gestrigen Viertelstundenpreise und Modell C. Die Differenzen beziehen sich auf jeweils gemeinsam beobachtbare Paare. Zahl der Entscheidungen, Zahl der Kalendertage und fehlende Ergebnisse werden getrennt berichtet. Überlappende Horizonte hängen statistisch zusammen.
+
+## Vorschläge für Taskzeiten
+
+Die Auswertung prüft für jeden Lauf, ob 30, 60, 90 oder 120 Minuten frühere Zustellung zusätzliche günstige Stunden eröffnet hätte. Sie nimmt nur Live-Tage mit ausreichender zeitlicher Abdeckung und mindestens drei vollständig bepreisten Stationen je verglichenem Start. Mindestens zehn Tage, ein materieller Vorteil an mindestens 40 % dieser Tage und im Mittel mindestens 1 ct/l sind erforderlich. Die erste passende Verschiebung wird vorgeschlagen. Das ist ein Rückblick auf zusätzliche Preisgelegenheiten. Er misst weder Reisezeit noch den tatsächlichen Nutzen zweier kombinierter Tasks. Ein späterer Lauf verkleinert die verbleibende Zeitmenge. Sein möglicher Informationsgewinn wird derzeit nicht geschätzt.

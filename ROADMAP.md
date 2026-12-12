@@ -1,0 +1,27 @@
+# Roadmap
+
+**Stand 12.12.2026 · 2.1.0 · Schema 5.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
+
+| Bereich | Aktueller Stand | Nächster Nachweis |
+| --- | --- | --- |
+| A · Warteentscheidung | Produktivpfad mit Schwelle, Qualitätsgründen und Endtermin | Dokumentierte Entscheidung und nachträglicher Ist-Preis derselben Station |
+| B · Validierung | Zeitgerechte Protokolle, sieben Horizonte, heutiger Kauf und Vortagsregel | Getrennte Berichte nach Aufgabenzeit und Horizont über neue Zeiträume |
+| C · Adaptive Profile | Parallelbetrieb mit längerem Profil und konservativerem Neustart | Gemeinsame Tage mit tatsächlichen Abweichungen, Ausfällen und wechselnden Tagesformen |
+| D · Nutzbarkeit | Bestätigtes Sortiment, Ersatzfenster, Dashboard, Mail und Zeitvorschläge | Zwei geplante Ausführungen pro aktiviertem Client und Prüfung der ersten echten Gelegenheit |
+
+## Nächster Schritt
+
+Das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
+
+## Anschließende Modellprüfung
+
+- Die jetzige Variante von C für die erste Vorwärtsprüfung unverändert lassen. Ergebnisse über mehrere getrennte Wochen erfassen. Wegen der 28-Tage-Aufbewahrung dafür regelmäßig nur aggregierte Kennzahlen sichern.
+- Vergleich je Uhrzeit, Wochentyp und Horizont mit identischem Kandidatenbestand. Zuerst getrennt beurteilen, wie häufig C anders entscheidet, wie groß der gepaarte Vorteil ist und wie viele Ausgaben entfallen. Für eine Aktivierung müssen Vorteile auf unabhängigen Zeiträumen wiederkehren, ohne höhere Ausfallquote oder praktisch relevante Verschlechterung einer Teilgruppe.
+- Die fünf Profilneustarts der kleinen Berliner Stichprobe auf breiterer Basis untersuchen. Eine zusätzliche separate Auswertung kann zeigen, an welchen vom Basismodell gesperrten Tagen C überhaupt entscheidungsfähig wäre.
+- Für echte Warteentscheidungen die beiden Seiten paarweise aufbewahren. Kleine Vorteile nicht aus dicht korrelierten Einzelpreisen hochrechnen. Die feste Zielwahl später mit einer begrenzten, täglich neu entscheidenden Strategie vergleichen.
+- Den Rückkanal erst nach nachweislich erfolgreichem Eingang als aktive KI-Auswertung einordnen. Gründe und Effekte getrennt nach Client betrachten. Fehlende Einträge sind kein Beleg für Übereinstimmung.
+- Termine zunächst nur vorschlagen. Später auch den Informationsgewinn späterer Taskläufe untersuchen. Er ist mit dem gegenwärtigen reinen Erreichbarkeitsvergleich nicht messbar.
+
+## Veröffentlichung
+
+Vor einem ersten Push `npm test` und die private Datenprüfung wiederholen. Die MIT-Angabe ist neutral gehalten. Kontoverknüpfungen, produktive Tabellen und echte Standortdaten gehören nicht in die Versionsverwaltung. Synthetische Screenshots können nach dem ersten erfolgreich geprüften Browserlauf die Platzhalter in der README ersetzen.
