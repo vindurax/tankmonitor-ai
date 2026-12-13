@@ -1,3 +1,7 @@
+Erstelle bitte eine neue geplante Aktion (Scheduled Action), die jeden Tag um 09:00 Uhr und um 15:00 Uhr (Europe/Berlin) ausgeführt wird. Verwende als genaue Aufgabenbeschreibung für jede Ausführung exakt den folgenden Text:
+
+---
+
 Tankmonitor 2.1 · gemeinsame Aufgabe für ChatGPT und Gemini · Schema 5
 
 Private Einstellungen vor der Einrichtung ausfüllen
