@@ -2,7 +2,7 @@
 
 **Heute tanken oder warten?** Tankmonitor vergleicht erreichbare Stundenfenster bei Tankstellen in Deiner Umgebung. Er speichert die Entscheidung und prüft später an den tatsächlich abgerufenen Preisen, wie teuer die gewählte Stunde im Vergleich zu den Alternativen war.
 
-Google Apps Script V8 · Google Sheets · Deutschland · Version 2.1.0 · State-Schema 5 · [MIT](LICENSE)
+Google Apps Script V8 · Google Sheets · Deutschland · Version 2.2.0 · State-Schema 5 · [MIT](LICENSE)
 
 > **ABWARTEN** · Freitag, 11.12., 07:00–08:00 Uhr
 >
@@ -30,7 +30,7 @@ Dieses [synthetische Beispiel](examples/normal.json) verwendet E5 als Indikator.
 
 Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Freigabe oder eine Web-App. Die Anwendung funktioniert auch ohne KI. Die Kontodienste und den Empfang einer echten Mail prüfst Du einmalig mit dem [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto).
 
-**Bei bestehender Installation** die alte Tabelle bis zur Abnahme behalten. Vor dem Dauerbetrieb den bisherigen Sammler mit `disableCollector` stoppen und die bisherigen Tasks pausieren oder umstellen. Schema 4 und Schema 5 verwenden verschiedene Tabellen und Tasktexte. Der Wechsel ist in [Installation und Betrieb](docs/INSTALLATION.md) beschrieben.
+**Update von 2.1.0** im selben gebundenen Projekt durchführen. Die aktive Messreihe bleibt bei unverändertem Mittelpunkt, Radius und Kraftstoff erhalten. Die [Update-Anleitung](docs/INSTALLATION.md#update-von-210) beschreibt die Übernahme der Einstellungen, das Datumsformat und die Kontrolle des Exports. Der Wechsel von 2.0 mit Schema 4 erfordert weiterhin ein neues Sheet.
 
 ## Was als Preis gilt
 
@@ -43,9 +43,13 @@ Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Fr
 
 Pro Installation wird eine Sorte beobachtet. Für parallele Reihen können mehrere private Kopien verwendet werden. Bei einem Sortenwechsel beginnt eine getrennte Auswertung. Die Meldepflicht für Preisänderungen umfasst bei meldepflichtigen Anbietern [E5, E10 und Diesel](https://www.gesetze-im-internet.de/mtskraftv/__4.html). Ein ROZ-100- oder ROZ-102-Angebot belegt kein ROZ 98.
 
-- Trage geprüfte Stations-IDs aus **Stations** in `confirmed_super_plus_ids` ein. Für Stationen ohne 98er gibt es `unavailable_98_ids`. Preiswerte ungeprüfte Alternativen bleiben erkennbar. Ohne Bestätigung gibt es eine bedingte Empfehlung und keinen unmittelbaren 98er-Preisalarm.
-- Für **E-Mail** genügt die Skripteigenschaft `TM_ALERT_TO` mit Deiner eigenen Adresse. Dann meldet der Sammler neu auftretende Preisrückgänge sowie belastbare Vorschläge zu den Taskzeiten. Ohne Adresse bleibt der Versand aus.
+- Trage geprüfte Stations-IDs aus **Stations** in `confirmed_super_plus_ids` ein. Die Bestätigung gilt ab der nächsten neuen Messung und erhält die Historie. Für Stationen ohne 98er gibt es `unavailable_98_ids`. Preiswerte ungeprüfte Alternativen bleiben erkennbar. Ohne Bestätigung gibt es eine bedingte Empfehlung und keinen unmittelbaren 98er-Preisalarm.
+- Für **E-Mail** genügt die Skripteigenschaft `TM_ALERT_TO` mit Deiner eigenen Adresse. Dann meldet der Sammler neu auftretende Preisrückgänge sowie begründete Vorschläge, die Zustellung eines KI-Tasks auf eine frühere Uhrzeit zu verschieben. Ohne Adresse bleibt der Versand aus.
 - Für **ChatGPT oder Gemini** hinterlege in einer privaten Kopie von [Task-Instruktionen.txt](Task-Instruktionen.txt) die beiden neuen Links. Richte den Task täglich um 09:00 und 15:00 Uhr ein. Der [optionale Rückkanal](docs/INSTALLATION.md#ki-rückmeldungen) macht auch KI-Korrekturen messbar.
+
+**Abdeckung im Dashboard.** Die Abrufquote zählt auch nachts jede erfolgreiche Antwort, einschließlich gemeldeter Schließungen. Die Preisdichte zählt nur Viertelstunden im eingestellten Tankzeitraum mit mindestens drei verwendbaren Preisen. [Schwellen und Ausnahmen](ARCHITECTURE.md#abdeckung-und-freigabe) erklären, wann der Sammler eine Prognose oder eine Warteempfehlung zurückhält.
+
+**Standortschutz.** State und Drive-JSON enthalten weiterhin Stationsadressen. Entfernungen fehlen standardmäßig. Im Hauptsheet sind genaue Distanzen gespeichert. Für den Zugriff nur auf die JSON-Datei den Sheet-Fallback entfernen und die tatsächlichen [Zugriffsrechte](DATA-NOTICE.md#private-daten) entsprechend begrenzen.
 
 ## Wie eine Empfehlung entsteht
 
@@ -84,6 +88,8 @@ flowchart TD
 | [Installation und Betrieb](docs/INSTALLATION.md) | Konfiguration, Mail, Trigger, Import, Fehlerbehebung, `clasp` |
 | [Architektur](ARCHITECTURE.md) | Modell, Zeitgrenzen, Speicherung, Fehlerpfade |
 | [Datenvertrag](docs/STATE.md) | JSON, Einheiten, Qualitätsflags, KI-Rückmeldungen |
+| [Internes Datenmodell](docs/DATENMODELL.md) | Tabellen, Preisvektoren, Control, Forecasts und Generation |
+| [Änderungen](CHANGELOG.md) und [Audit 2.1.0](docs/AUDIT-2.1.0.md) | Versionswechsel und ursprüngliche Befunde |
 | [Prüfbericht](docs/VALIDATION.md) | Gegenproben, Lasttest, Grenzen des historischen Vergleichs |
 | [Arbeitsregeln](AGENTS.md) und [Roadmap](ROADMAP.md) | Einstieg in den Code, nächste überprüfbare Schritte |
 | [Datennutzung](DATA-NOTICE.md) | Quellen, Zweckbindung und private Daten |

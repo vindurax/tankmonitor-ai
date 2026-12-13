@@ -1,10 +1,16 @@
+// Reject every participant in an ambiguous mapping, regardless of feed order.
 function unique_(a) {
-  const m = new Map();
+  const ids = new Set(), tp = new Set(), duplicate = new Set(), duplicateTp = new Set();
   for (const s of a) {
-    if (m.has(s.id)) fail_('DUPLICATE_STATION');
-    m.set(s.id, s);
+    if (ids.has(s.id)) duplicate.add(s.id);
+    ids.add(s.id);
+    if (!s.tp_id) continue;
+    if (tp.has(s.tp_id)) duplicateTp.add(s.tp_id);
+    tp.add(s.tp_id);
   }
-  return [...m.values()];
+  const clean = a.filter(s => !duplicate.has(s.id) && !duplicateTp.has(s.tp_id));
+  if (a.length && !clean.length) fail_('DUPLICATE_STATION');
+  return clean;
 }
 function canonicalize_(m, live) {
   const aliases = new Map([...m.values()].filter(s => s.tp_id && !s.id.startsWith('tp:')).map(s => [s.tp_id, s.id]));
@@ -49,15 +55,11 @@ function updateStations_(m, live, now) {
       seen: now
     };
     if (h) {
-      v.special_unknown = !!(x.special_unknown || old.special_unknown);
       v.hours_checked = now;
-      if (old.overrides?.length) v.overrides = old.overrides.filter(o => o.to >= local_(now).day + 'T00:00');
     } else if (old.hours && !old.hours.unknown && (!x.hours || x.hours.unknown && !x.hours_reported)) {
       v.hours = old.hours;
       v.hours_checked = old.hours_checked;
       v.full24 = old.full24;
-      v.overrides = old.overrides;
-      v.special_unknown = old.special_unknown;
     } else {
       v.hours = x.hours || {
         unknown: true,
@@ -65,6 +67,9 @@ function updateStations_(m, live, now) {
       };
       v.hours_checked = null;
     }
+    // List responses describe regular hours only, even when those hours change.
+    v.special_unknown = !!(old.special_unknown || x.special_unknown);
+    if (old.overrides?.length) v.overrides = old.overrides.filter(o => o.to >= local_(now).day + 'T00:00');
     m.set(x.id, v);
   }
   for (const [id, x] of m) if (now - x.seen > 28 * 86400000) m.delete(id);

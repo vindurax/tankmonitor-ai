@@ -1,6 +1,6 @@
 # Roadmap
 
-**Stand 12.12.2026 · 2.1.0 · Schema 5.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
+**Stand 13.12.2026 · 2.2.0 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
 
 | Bereich | Aktueller Stand | Nächster Nachweis |
 | --- | --- | --- |
@@ -9,9 +9,16 @@
 | C · Adaptive Profile | Parallelbetrieb mit längerem Profil und konservativerem Neustart | Gemeinsame Tage mit tatsächlichen Abweichungen, Ausfällen und wechselnden Tagesformen |
 | D · Nutzbarkeit | Bestätigtes Sortiment, Ersatzfenster, Dashboard, Mail und Zeitvorschläge | Zwei geplante Ausführungen pro aktiviertem Client und Prüfung der ersten echten Gelegenheit |
 
+## Übergabe 2.2.0
+
+- Grundlage war das Archiv 2.1.0 mit 48 bestandenen Tests. [Änderungen](CHANGELOG.md) und [Audit](docs/AUDIT-2.1.0.md) sind getrennt dokumentiert. Die Abrufquote umfasst Schließungen, die Preisdichte nur das Tankfenster. Eine Änderung der Auswahl behält die Rohmessungen. Entfernungsklassen sind standardmäßig aus.
+- Ausgeführt mit Node.js 24.24.0 wurden `npm test` vor der Änderung, `npm run build`, `npm run examples`, `node --test tests/release-2.2.test.js`, `npm test` nach der Änderung und `git diff --check`. Die Auslieferung umfasst die sechs geprüften Beispiele und den synchronen Build. Ergebnis 70/70, dazu [simulierter Versionswechsel](docs/VALIDATION.md).
+- Offen sind der reale Datumsimport im Sheet, die erste Messung nach Wiederöffnung, Freigaben, Zustellung und die Laufzeiten bei voller Historie. Kein Deployment, keine Ausführung von `npm run berlin` für dieses Release.
+- Eine eigene Wochenendform im Basismodell und eine andere Warteentscheidung erst mit unabhängigen Beobachtungen prüfen. Insbesondere das Minimum vieler späterer Kandidaten gegen die tatsächlich erzielten Preise auswerten. Bis dahin bleiben sieben Tage und die voreingestellten 2 ct/l bestehen. Laufzeitoptimierung folgt auf Messungen. Für spätere Wartung bleiben Wiederholversuche bei temporären Importfehlern und die SHA-Fixierung der CI-Actions offen.
+
 ## Nächster Schritt
 
-Das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
+Zuerst beim [Update von 2.1.0](docs/INSTALLATION.md#update-von-210) die aktive Generation, die nächste neue Revision, ein einzelnes Datum und die erste Wiederöffnung prüfen. Dann das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
 
 ## Anschließende Modellprüfung
 

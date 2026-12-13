@@ -1,10 +1,29 @@
-# Prüfbericht für 2.1.0
+# Prüfbericht für 2.2.0
+
+Stand 13. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
+
+**70 von 70 Offline-Tests bestanden.** Die 48 vorhandenen Tests laufen unverändert weiter. Einer enthält die 45 Editorprüfungen. Die [22 neuen Regressionstests](../tests/release-2.2.test.js) verwenden synthetische Eingaben. Build und sechs Beispielzustände wurden neu erzeugt und geprüft.
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| A · Nacht und Qualität | 23–06 Uhr mit null oder zwei nutzbaren Preisen, tagsüber volle Dichte. Beide Quoten erreichen 100 %, das Beispiel bleibt bei `READY` und `ABWARTEN`. Gesonderte Ausfälle prüfen beide Grenzen, doppelte Slots, Importe und beide Zeitumstellungen. |
+| B · Schließung und Fehler | 32 geschlossene Viertelstunden ab 22 Uhr, erster nutzbarer Abruf um 06:00. Keine Reserveabfrage. Unbrauchbare offene Preise und defekte Feeds lösen weiterhin Backoff aus. |
+| C · Generation | Tests für Signaturwechsel, Preisvektoren, Sortimentslisten, Kalender, Stunden, Regionen, App- und Formatversion, Stationsbegrenzung und echte Änderungen der Datenbasis. |
+| D · Export | Keine Meterangaben in State und Drive, auch nach erneutem Export eines alten Stands. Klassen an der Grenze 4.999/5.000 m und Widerruf geprüft. |
+| E · Datum | Der Sheet-Adapter simuliert die ISO-Einzeldateingabe mit und ohne Textformat. Sommer- und Winterdatum bleiben nach wiederholtem Setup korrekt. |
+| Sonderzeiten und Stationsdaten | Frische TankPuls-Zeiten, fehlerhafter und erfolgreicher Detailversuch. Doppelte externe und interne IDs, Aliaskollision, unbekannter Status und ungültige Zeilen beider Anbieter. |
+
+**Zusätzlicher Updateversuch außerhalb der Testsuite.** Der gebündelte Code aus 2.1.0 erzeugte in einer Node-VM eine aktive zweite Generation mit synthetischen Daten. Anschließend lief der neue Build mit denselben simulierten Diensten. Im selben Zeitintervall blieben 770 Messzeilen, ein Import, zwei Prognosen und das ID-Verzeichnis unverändert. Die erneute Veröffentlichung entfernte Distanzen. Nach der nächsten Messung mit neuer ROZ-98-Bestätigung blieben Generation 2, sieben Profiltage, 100 % Abrufabdeckung und `READY` erhalten.
+
+**Grenze der Prüfung.** Die Tests enthalten keine Live-Abfragen, keine Schreibvorgänge in einem Google-Konto und keine Laufzeitmessungen unter Apps Script. Die [Abnahme](INSTALLATION.md#abnahme-im-google-konto) steht aus. Die folgenden Resultate stammen aus 2.1.0 und sind keine erneute Prognosevalidierung von 2.2.0.
+
+## Historischer Prüfstand 2.1.0
 
 Stand 12. Dezember 2026 · Schema 5 · lokale Prüfumgebung Node.js 24.24.0
 
 **Das Warten hat in zwei historischen Vergleichsfällen jeweils weniger gekostet als der Kauf im ausgewählten heutigen Fenster.** Insgesamt gab es 18 abgeschlossene Entscheidungen aus neun Tagen. 16 davon wählten ohnehin den heutigen Tag. Aus den zwei Abweichungen lässt sich keine belastbare Trefferquote ableiten.
 
-## Was überprüft wurde
+### Was unter 2.1.0 überprüft wurde
 
 | Ebene | Ergebnis | Grenze |
 | --- | --- | --- |

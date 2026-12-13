@@ -11,7 +11,11 @@ Tankmonitor dient der privaten Verbraucherinformation über Kraftstoffpreise. Di
 
 ## Private Daten
 
-Mittelpunkt, Schlüssel und Mailadresse werden in [Script Properties](https://developers.google.com/apps-script/guides/properties) gehalten. Die räumliche Abfrage übermittelt dem Anbieter den Mittelpunkt und Radius. Google verarbeitet Tabellen, Skript, optional den Drive-Export und E-Mail. Freigegebene KI-Dienste sehen den bereitgestellten Ausschnitt. Stationsnamen, Adressen, Entfernungen und Zeitangaben können Rückschlüsse auf die Region und Alltagsgewohnheiten zulassen.
+Mittelpunkt, Schlüssel und Mailadresse werden in [Script Properties](https://developers.google.com/apps-script/guides/properties) gehalten. Die räumliche Abfrage übermittelt dem Anbieter den Mittelpunkt und Radius. Google verarbeitet Tabellen, Skript, optional den Drive-Export und E-Mail. Freigegebene KI-Dienste sehen den bereitgestellten Ausschnitt. Mehrere bekannte Stationsorte und genaue Luftlinien können gemeinsam den privaten Suchmittelpunkt nahezu punktgenau verraten. Verwende möglichst einen öffentlichen Referenzpunkt.
+
+Seit 2.2.0 enthalten State und Drive-JSON keine Meterangaben mehr. Auch die optionalen groben Klassen ab oder unter 5 km sind standardmäßig aus. Selbst grobe Klassen, Stationsauswahl, Adressen, Preisreihenfolge bei Gleichstand und Uhrzeiten können das Suchgebiet und Gewohnheiten eingrenzen. Die internen Daten in `Stations` und `Forecasts` enthalten weiterhin genaue Entfernungen. Ein Zugriff auf die gesamte Arbeitsmappe kann diese offenlegen.
+
+Prüfe beim Wechsel den neuen Dateistand, bisherige Freigaben, alte Exporte und KI-Verläufe. Ein Update entfernt keine Kopien und Versionsstände. Bei ausgeschaltetem Export bleibt auch der letzte Drive-Inhalt unverändert. Wer nur das JSON teilen will, sollte der KI ausschließlich diese Datei zugänglich machen und den Sheet-Fallback im privaten Task entfernen.
 
 Nur vertrauenswürdige Personen dürfen das gebundene Projekt bearbeiten. Der Sammler legt keine öffentliche Freigabe an. Das [allgemeine Zugriffsrecht PRIVATE](https://developers.google.com/apps-script/reference/drive/access) schließt einzeln erteilte Rechte nicht aus. Eine Beschränkung in einer Taskanweisung ersetzt keine Zugriffskontrolle.
 

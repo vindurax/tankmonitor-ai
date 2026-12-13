@@ -55,6 +55,11 @@ function targetPrice_(milli, c) {
   return euro_(milli + (c.fuel === 'super_plus' ? Math.round(1000 * c.offset_eur) : 0));
 }
 
+function distanceClass_(meters) {
+  if (!Number.isFinite(meters) || meters < 0) return null;
+  return meters < 5000 ? 'lt_5_km' : 'ge_5_km';
+}
+
 function directory_(plan, s, c) {
   if (!plan.refs.has(s.id)) {
     const key = 's' + (plan.refs.size + 1);
@@ -63,7 +68,7 @@ function directory_(plan, s, c) {
       id: s.id,
       name: s.name,
       address: s.address,
-      distance_m: s.distance_m ?? null,
+      ...(c.distanceClasses ? {distance_class: distanceClass_(s.distance_m)} : {}),
       roz98: c.fuel !== 'super_plus' ? null : confirmed_(s, c) ? 'confirmed' : 'unknown'
     };
   }

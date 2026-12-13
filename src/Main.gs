@@ -83,14 +83,14 @@ function locked_(work, skip = false) {
   }
 }
 
-function providerData_(c, p, ctl, started) {
+function providerData_(c, p, ctl, started, stations) {
   ctl.tk_ready = !!(c.allow_tk && p.getProperty('TANKERKOENIG_KEY'));
   ctl.received = null;
-  const data = chooseProvider_(c, ctl, started, name => {
+  const data = chooseProvider_(c, ctl, started, (name, report) => {
     if (Date.now() - started > 45000) fail_('HTTP_BUDGET');
     if (name === 'tankerkoenig' && Date.now() - (ctl.tk_last || 0) < 300000) fail_('TK_SPACING');
     try {
-      return live_(name, c, p, ctl, Date.now());
+      return canonicalize_(stations, live_(name, c, p, ctl, Date.now(), report));
     } finally {
       ctl.received = Date.now();
     }
@@ -98,7 +98,8 @@ function providerData_(c, p, ctl, started) {
   ctl.received = ctl.received || Date.now();
   ctl.errors = data.errors;
   ctl.truncated = data.stations.length > 80;
-  data.stations = data.stations.filter(s => included_(s, c)).sort((a, b) => Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
+  data.stations = data.stations.sort((a, b) =>
+    Number(included_(b, c)) - Number(included_(a, c)) || Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
   const known = [...new Set(data.stations.map(s => s.region).filter(x => /^DE[A-Z0-9]{3}$/.test(x)))];
   ctl.regionConflict = !!(c.region && known.length && !known.includes(c.region));
   if (!c.region && known.length === 1 && data.stations.every(s => s.region === known[0])) c.region = known[0];
@@ -111,9 +112,9 @@ function readPopulation_(ss, c) {
 }
 
 function measure_(ss, p, c, ctl, started, stations) {
-  const feed = providerData_(c, p, ctl, started);
+  const feed = providerData_(c, p, ctl, started, stations);
   const now = ctl.received,
-    live = canonicalize_(stations, feed.stations);
+    live = feed.stations;
   updateStations_(stations, live, now);
   for (const s of stations.values()) s.generation = c.generation;
   const row = row_(now, feed.name, live, feed.errors, c);
@@ -139,7 +140,9 @@ function runCollector_(started) {
   if (row && row[10] !== c.generation) row = null;
   const same = row && row[0] === Math.floor(started / TM.step);
   const revision = () => String(c.generation) + '-' + row[1];
-  const pending = row && (ctl.sheetRev !== revision() || ctl.exportEnabled !== c.export_json || c.export_json && ctl.driveRev !== revision());
+  const needsRedaction = ctl.distancesRedacted === undefined || (!c.distanceClasses && !ctl.distancesRedacted);
+  const pending = row && (needsRedaction || ctl.sheetRev !== revision() ||
+    ctl.exportEnabled !== c.export_json || (c.export_json && ctl.driveRev !== revision()));
   let m;
   try {
     if (same && !pending) {
@@ -181,7 +184,7 @@ function runCollector_(started) {
       const current = [...m.values()].filter(s => s.seen === row[1]);
       const feedback = ctl.reviewDay === reviewDay ? [] : readFeedback_(ss, c);
       const now = Date.now();
-      const result = build_(c, rows, current, now, nextDelivery_(now, c), ctl, logs, feedback);
+      const result = build_(c, rows, current, now, nextDelivery_(now, c), ctl, logs, feedback, m.values());
       state = result.state;
       if (ctl.feedbackError) state.quality.flags.push(ctl.feedbackError);
       if (ctl.mail === 'DELIVERY_UNCERTAIN' || ctl.mail === 'ADDRESS_INVALID' || ctl.mail === 'NO_QUOTA') state.quality.flags.push('MAIL_' + ctl.mail);

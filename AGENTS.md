@@ -2,6 +2,8 @@
 
 Read [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [the state contract](docs/STATE.md) and [ROADMAP.md](ROADMAP.md). Check the current files and test results before relying on a chat summary. For offline handover, provide this repository or at least the relevant modules, tests and expected fixtures. Never include private data.
 
+Also read [installation](docs/INSTALLATION.md), [validation](docs/VALIDATION.md), [data usage](DATA-NOTICE.md) and the [internal storage model](docs/DATENMODELL.md). [Task-Instruktionen.txt](Task-Instruktionen.txt) is a prompt for external AI clients, not developer instructions. [The 2.1.0 audit](docs/AUDIT-2.1.0.md) is a historical record. Keep it verbatim.
+
 ## Local workflow
 
 Use Node.js 22 or newer. No packages are required. Run commands from the repository root.
@@ -22,4 +24,4 @@ Use Node.js 22 or newer. No packages are required. Run commands from the reposit
 6. Credentials, real coordinates, account references, mail recipients and private URLs must stay out of version control, public examples, logs and issue reports. Avoid full HTTP errors. Preserve provider attribution and the opt-in for direct Tankerkönig access.
 7. Do not mix deployment methods in a project. Keep the browser path working without clasp. Never infer a live deployment, message delivery or platform write permission from simulated tests.
 
-For each handover, record the version, changed assumptions, commands actually run, unresolved evidence and the next test in the roadmap. The user controls publication, deployment, notifications and time changes.
+Record release versions, live-rule changes, compatibility and user-visible effects in [CHANGELOG.md](CHANGELOG.md). Keep package.json and TM.version in sync. Change TM.dataFormat only for incompatible observation formats. For each handover, record the version, changed assumptions, commands actually run, unresolved evidence and the next test in [ROADMAP.md](ROADMAP.md). The user controls publication, deployment, notifications and time changes.

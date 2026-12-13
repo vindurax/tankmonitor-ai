@@ -1,6 +1,6 @@
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.1.0', schema: 5, tz: 'Europe/Berlin', retention: 28,
+  version: '2.2.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
   minute: 60000, step: 900000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',
@@ -60,6 +60,7 @@ function parseConfig_(settings, privateValues) {
     if (!/^(true|false)$/i.test(String(c[k]))) fail_('CONFIG_BOOLEAN');
     c[k] = String(c[k]).toLowerCase()==='true';
   }
+  c.extra_closed_dates = configDates_(c.extra_closed_dates);
   for (const k of ['excluded_station_ids','confirmed_super_plus_ids','unavailable_98_ids','extra_closed_dates']) {
     c[k] = String(c[k]).toLowerCase().split(/[;,\s]+/).filter(Boolean);
     for (const v of c[k]) {
@@ -78,6 +79,7 @@ function parseConfig_(settings, privateValues) {
   if (c.tasks.length!==2 || c.tasks.some(x=>x===null || x<300 || x>1320 || x%15) ||
       c.tasks[1]-c.tasks[0]<60) fail_('CONFIG_TASKS');
   const p = privateValues;
+  c.distanceClasses = String(p.TM_DISTANCE_CLASSES || '').toLowerCase() === 'true';
   c.lat=Number(p.TM_LAT); c.lng=Number(p.TM_LNG);
   c.area=String(p.TM_STATE || '').toUpperCase();
   if (!p.TM_LAT || !p.TM_LNG || !(c.lat>=47 && c.lat<=56 && c.lng>=5 && c.lng<=16) ||
@@ -85,6 +87,13 @@ function parseConfig_(settings, privateValues) {
   c.region = String(p.TM_NUTS3||'').trim().toUpperCase();
   if (c.region && !/^DE[A-Z0-9]{3}$/.test(c.region)) fail_('CONFIG_NUTS');
   return c;
+}
+
+// Sheets may return a Date for an existing single, auto-formatted value.
+function configDates_(value) {
+  if (Object.prototype.toString.call(value) !== '[object Date]') return value;
+  if (!Number.isFinite(value.getTime())) fail_('CONFIG_LIST');
+  return Utilities.formatDate(value, TM.tz, 'yyyy-MM-dd');
 }
 
 function included_(s,c) {

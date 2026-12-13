@@ -2,7 +2,7 @@ function tpParse_(d) {
   if (!d || !Array.isArray(d.items) || !Number.isInteger(d.count) || d.count !== d.items.length || d.count >= 500 || !d.count) fail_('TP_SCHEMA_OR_TRUNCATED');
   const out = [];
   for (const s of d.items) {
-    if (!s || !id_(s.id) || !['open', 'closed', 'no_prices'].includes(s.status)) fail_('TP_SCHEMA');
+    if (!s || !id_(s.id) || !['open', 'closed', 'no_prices'].includes(s.status)) continue;
     const invalid = s.priceCents != null && !validPrice_(s.priceCents);
     const id = id_(s.externalId) ? s.externalId.toLowerCase() : 'tp:' + s.id.toLowerCase();
     if (s.isActive === false) continue;
@@ -15,6 +15,7 @@ function tpParse_(d) {
       address,
       distance_m: Number.isFinite(s.distanceM) ? s.distanceM : null,
       open: s.status === 'open',
+      closed: s.status === 'closed',
       price: s.status === 'open' && validPrice_(s.priceCents) ? s.priceCents : null,
       price_ts: s.priceTs || null,
       seen_ts: s.lastSeenAt || null,
@@ -28,6 +29,7 @@ function tpParse_(d) {
       full24: s.isOpen24h === true
     });
   }
+  if (!out.length) fail_('TP_SCHEMA');
   return unique_(out);
 }
 
@@ -35,7 +37,7 @@ function regional_(c, p, ctl, now) {
   const l = local_(now);
   if (!c.regional_history || !c.region || ctl.regionConflict) return null;
   const group = p.getProperty('TANKPULS_KEY') ? 'tankpuls' : 'region';
-  if (ctl.regional?.checked_day === l.day) return ctl.regional;
+  if (ctl.regional?.checked_day === l.day && ctl.regional.code === c.region) return ctl.regional;
   const base = {
     checked_day: l.day,
     code: c.region,

@@ -1,6 +1,6 @@
 {
   "schema": 5,
-  "model": "2.1.0",
+  "model": "2.2.0",
   "revision": "1-1796910300000",
   "asof": "2026-12-10T13:45:00.000Z",
   "delivery": "2026-12-10T14:00:00.000Z",
@@ -33,6 +33,7 @@
     "grade": "READY",
     "flags": [],
     "coverage24_pct": 100,
+    "price_coverage24_pct": 100,
     "days": 7
   },
   "decision": {
@@ -50,14 +51,12 @@
         "id": "00000000-0000-4000-8000-000000000101",
         "name": "Station 1",
         "address": "Musterweg 1, 00000 Beispielstadt",
-        "distance_m": 500,
         "roz98": "unknown"
       },
       "s2": {
         "id": "00000000-0000-4000-8000-000000000102",
         "name": "Station 2",
         "address": "Musterweg 2, 00000 Beispielstadt",
-        "distance_m": 800,
         "roz98": "unknown"
       }
     },
