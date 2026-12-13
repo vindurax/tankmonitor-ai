@@ -30,6 +30,40 @@ function warnings_(good, latest, stations, days, c, now) {
   return flags;
 }
 
+// Count the current and previous 95 UTC buckets, including missing calls.
+// A Berlin day can change length. Both tank windows start after the DST switch.
+function coverage_(live, c, now) {
+  const end = Math.floor(now / TM.step) + 1, start = end - 96;
+  const today = local_(now).day, expected = new Set();
+  for (const date of [addDay_(today, -1), today]) {
+    const first = timeOn_(date, c.tank_from * 60) / TM.step;
+    const after = first + 4 * (c.tank_to - c.tank_from);
+    for (let b = Math.max(start, first); b < Math.min(end, after); b++) expected.add(b);
+  }
+  const fetched = new Set(), dense = new Set();
+  for (const r of live) {
+    if (!r.provider || r.bucket < start || r.bucket >= end || r.ms > now) continue;
+    fetched.add(r.bucket);
+    if (expected.has(r.bucket) && r.status === 'OK') dense.add(r.bucket);
+  }
+  return {fetch: 100 * fetched.size / 96, prices: 100 * dense.size / expected.size};
+}
+
+// Reapply today's exclusions for training. Keep raw prices for frozen decisions.
+function modelRows_(rs, c, population) {
+  const excluded = new Set([...(c.excluded_station_ids || []),
+    ...(c.fuel === 'super_plus' ? c.unavailable_98_ids || [] : [])]);
+  if (!excluded.size) return rs;
+  for (const s of population) if (!included_(s,c)) excluded.add(s.id);
+  return rs.map(r => {
+    if (!r.provider) return r;
+    const prices = Object.fromEntries(Object.entries(r.prices).filter(([id]) => !excluded.has(id)));
+    const values = Object.values(prices);
+    return {...r, prices, open: values.length, p10: q_(values, .1),
+      status: values.length >= 3 ? 'OK' : 'THIN'};
+  });
+}
+
 function analysis_(rows, stations, c, now, ctl) {
   const today = local_(now).day,
     live = rows.filter(r => !r.imported);
@@ -37,12 +71,14 @@ function analysis_(rows, stations, c, now, ctl) {
     fetched = last_(live.filter(r => r.provider));
   const usable = live.filter(r => r.status === 'OK'),
     good = last_(usable);
-  const coverage = Math.min(100, Math.round(100 * new Set(usable.filter(r => r.ms > now - TM.day).map(r => r.bucket)).size / 96));
+  const coverage = coverage_(live, c, now);
+  const minimum = Math.min(coverage.fetch, coverage.prices);
   const flags = [];
   if (!fetched || now - fetched.ms > TM.maxAge) flags.push('STALE');
   if (!latest?.provider) flags.push('NO_FEED');
   else if (latest.status !== 'OK') flags.push('THIN');
-  if (coverage < 85) flags.push('LOW_COVERAGE');
+  if (coverage.fetch < 85) flags.push('LOW_COVERAGE');
+  if (coverage.prices < 85) flags.push('LOW_PRICE_DENSITY');
   if (ctl.key_warning) flags.push(ctl.key_warning);
   if (ctl.truncated) flags.push('NEAREST_ONLY');
   if (ctl.regionConflict) flags.push('REGION_CONFLICT');
@@ -69,8 +105,8 @@ function analysis_(rows, stations, c, now, ctl) {
   if (diag.days >= 2 && diag.n >= 100 && (diag.mae_ct > 5 || diag.mae_ct > 3 && diag.mae_ct > 1.5 * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
   const observed = !!latest?.provider && !flags.includes('STALE');
   const blocked = ['THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
-  const allow = observed && !flags.some(x => blocked.includes(x)) && (coverage >= 80 || imported);
-  const grade = !allow ? 'INSUFFICIENT' : imported || coverage < 85 ? 'LIMITED' : 'READY';
+  const allow = observed && !flags.some(x => blocked.includes(x)) && (minimum >= 80 || imported);
+  const grade = !allow ? 'INSUFFICIENT' : imported || minimum < 85 ? 'LIMITED' : 'READY';
   return {
     adapt,
     shadow,
@@ -83,15 +119,17 @@ function analysis_(rows, stations, c, now, ctl) {
     quality: {
       grade,
       flags,
-      coverage24_pct: coverage,
+      coverage24_pct: Math.round(coverage.fetch),
+      price_coverage24_pct: Math.round(coverage.prices),
       days: adapt.train.length
     }
   };
 }
 
-function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
+function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population = live) {
   if (delivery < cutoff) fail_('EARLY_DELIVERY');
-  const rs = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
+  const raw = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
+  const rs = modelRows_(raw, c, population);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
   const a = analysis_(rs, stations, c, cutoff, ctl);
   const {
@@ -103,12 +141,13 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
   // Outcomes are closed on the next local day. Never recompute historical choices from current stations.
   const reviewDay = local_(cutoff).day;
   if (ctl.reviewDay !== reviewDay || !ctl.review) {
-    ctl.review = evaluate_(logs.filter(f => f.day < reviewDay), rs, cutoff, feedback);
+    ctl.review = evaluate_(logs.filter(f => f.day < reviewDay), raw, cutoff, feedback);
     ctl.reviewDay = reviewDay;
   }
   const evaluation = ctl.review;
   const hist = dayProfiles_(rs.filter(r => !r.imported && (!adapt.since || r.day >= adapt.since)), c, local_(cutoff).day);
-  const cacheKey = [local_(cutoff).day, adapt.since, hist.length, c.task_times, c.wait_ct].join('|');
+  const cacheKey = JSON.stringify([reviewDay, adapt.since, hist.length, c.task_times, c.wait_ct,
+    c.tank_from, c.tank_to, c.excluded_station_ids, c.fuel === 'super_plus' && c.unavailable_98_ids]);
   if (ctl.scheduleKey !== cacheKey) {
     ctl.schedule = scheduleAdvice_(hist, c);
     ctl.scheduleKey = cacheKey;
@@ -124,7 +163,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
   const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct || 0;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
     quality.flags.push('DECISION_ERROR_HIGH');
-    quality.grade = 'LIMITED';
+    if (quality.grade === 'READY') quality.grade = 'LIMITED';
   }
   const decision = choose_(base.days_ahead, c, quality.grade, noise);
   if (!decision.pick && base.current.length) decision.reason = 'OBSERVATIONS_ONLY';
@@ -274,16 +313,21 @@ function markFail_(ctl, name, e, now) {
   };
 }
 
-function live_(name, c, p, ctl, now) {
+function live_(name, c, p, ctl, now, report = {}) {
   const common = 'lat=' + c.lat + '&lng=' + c.lng + '&rad=' + c.radius_km;
   if (name === 'tankpuls') {
     const r = request_('https://api.tankpuls.de/api/stations/search?' + common + '&fuel=' + c.base + '&limit=500', p.getProperty('TANKPULS_KEY'), 'tp');
     ctl.key_warning = r.h['x-api-key-status']?.startsWith('invalid_credentials') ? 'TANKPULS_KEY_INVALID' : null;
-    return tpParse_(r.d);
+    const rows = tpParse_(r.d);
+    report.total = r.d.items.filter(s => s?.isActive !== false).length;
+    return rows;
   }
   const key = p.getProperty('TANKERKOENIG_KEY');
   ctl.tk_last = now;
-  return tkParse_(request_('https://creativecommons.tankerkoenig.de/json/list.php?' + common + '&sort=dist&type=' + c.base + '&apikey=' + encodeURIComponent(key), null, 'tk').d);
+  const data = request_('https://creativecommons.tankerkoenig.de/json/list.php?' + common + '&sort=dist&type=' + c.base + '&apikey=' + encodeURIComponent(key), null, 'tk').d;
+  const rows = tkParse_(data);
+  report.total = data.stations.length;
+  return rows;
 }
 function screenPrices_(a, now) {
   const p = a.filter(s => s.open && validPrice_(s.price)).map(s => s.price),
@@ -315,11 +359,14 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
       continue;
     }
     try {
-      const rows = fetcher(name);
+      const report = {};
+      const rows = fetcher(name, report);
       const a = screenPrices_(rows, ctl.received || now);
       if (!a.length) fail_('NO_STATIONS');
       const open = a.filter(s => s.open && validPrice_(s.price)).length;
-      if (!open) fail_('NO_OPEN_PRICES');
+      // A reported closure is evidence. Missing prices or rejected open prices aren't.
+      if (!open && !a.every(s => s.closed === true)) fail_('NO_OPEN_PRICES');
+      if (report.total > a.length) errors.push(name + ':PARTIAL_FEED');
       delete ctl.fail[name];
       return {
         name,
@@ -628,7 +675,7 @@ function sizeCheck_(s) {
 // ----- Config.gs -----
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.1.0', schema: 5, tz: 'Europe/Berlin', retention: 28,
+  version: '2.2.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
   minute: 60000, step: 900000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',
@@ -688,6 +735,7 @@ function parseConfig_(settings, privateValues) {
     if (!/^(true|false)$/i.test(String(c[k]))) fail_('CONFIG_BOOLEAN');
     c[k] = String(c[k]).toLowerCase()==='true';
   }
+  c.extra_closed_dates = configDates_(c.extra_closed_dates);
   for (const k of ['excluded_station_ids','confirmed_super_plus_ids','unavailable_98_ids','extra_closed_dates']) {
     c[k] = String(c[k]).toLowerCase().split(/[;,\s]+/).filter(Boolean);
     for (const v of c[k]) {
@@ -706,6 +754,7 @@ function parseConfig_(settings, privateValues) {
   if (c.tasks.length!==2 || c.tasks.some(x=>x===null || x<300 || x>1320 || x%15) ||
       c.tasks[1]-c.tasks[0]<60) fail_('CONFIG_TASKS');
   const p = privateValues;
+  c.distanceClasses = String(p.TM_DISTANCE_CLASSES || '').toLowerCase() === 'true';
   c.lat=Number(p.TM_LAT); c.lng=Number(p.TM_LNG);
   c.area=String(p.TM_STATE || '').toUpperCase();
   if (!p.TM_LAT || !p.TM_LNG || !(c.lat>=47 && c.lat<=56 && c.lng>=5 && c.lng<=16) ||
@@ -713,6 +762,13 @@ function parseConfig_(settings, privateValues) {
   c.region = String(p.TM_NUTS3||'').trim().toUpperCase();
   if (c.region && !/^DE[A-Z0-9]{3}$/.test(c.region)) fail_('CONFIG_NUTS');
   return c;
+}
+
+// Sheets may return a Date for an existing single, auto-formatted value.
+function configDates_(value) {
+  if (Object.prototype.toString.call(value) !== '[object Date]') return value;
+  if (!Number.isFinite(value.getTime())) fail_('CONFIG_LIST');
+  return Utilities.formatDate(value, TM.tz, 'yyyy-MM-dd');
 }
 
 function included_(s,c) {
@@ -796,7 +852,7 @@ function board_(ss,s) {
     ['Beobachtet',describe_(s,s.station_plan.current[0])],
     ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
     ['DATENSTAND',stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
-    ['Abdeckung',s.quality.coverage24_pct+' % in 24 h   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
+    ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
     ['Aufgabenzeiten',scheduleText_(s)],
     ['Aufwärmphase',s.history_status ? 'Import offen '+s.history_status.remaining+' · übersprungen '+s.history_status.skipped : 'Lokale Messreihe'],
@@ -867,6 +923,11 @@ function targetPrice_(milli, c) {
   return euro_(milli + (c.fuel === 'super_plus' ? Math.round(1000 * c.offset_eur) : 0));
 }
 
+function distanceClass_(meters) {
+  if (!Number.isFinite(meters) || meters < 0) return null;
+  return meters < 5000 ? 'lt_5_km' : 'ge_5_km';
+}
+
 function directory_(plan, s, c) {
   if (!plan.refs.has(s.id)) {
     const key = 's' + (plan.refs.size + 1);
@@ -875,7 +936,7 @@ function directory_(plan, s, c) {
       id: s.id,
       name: s.name,
       address: s.address,
-      distance_m: s.distance_m ?? null,
+      ...(c.distanceClasses ? {distance_class: distanceClass_(s.distance_m)} : {}),
       roz98: c.fuel !== 'super_plus' ? null : confirmed_(s, c) ? 'confirmed' : 'unknown'
     };
   }
@@ -1612,14 +1673,14 @@ function locked_(work, skip = false) {
   }
 }
 
-function providerData_(c, p, ctl, started) {
+function providerData_(c, p, ctl, started, stations) {
   ctl.tk_ready = !!(c.allow_tk && p.getProperty('TANKERKOENIG_KEY'));
   ctl.received = null;
-  const data = chooseProvider_(c, ctl, started, name => {
+  const data = chooseProvider_(c, ctl, started, (name, report) => {
     if (Date.now() - started > 45000) fail_('HTTP_BUDGET');
     if (name === 'tankerkoenig' && Date.now() - (ctl.tk_last || 0) < 300000) fail_('TK_SPACING');
     try {
-      return live_(name, c, p, ctl, Date.now());
+      return canonicalize_(stations, live_(name, c, p, ctl, Date.now(), report));
     } finally {
       ctl.received = Date.now();
     }
@@ -1627,7 +1688,8 @@ function providerData_(c, p, ctl, started) {
   ctl.received = ctl.received || Date.now();
   ctl.errors = data.errors;
   ctl.truncated = data.stations.length > 80;
-  data.stations = data.stations.filter(s => included_(s, c)).sort((a, b) => Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
+  data.stations = data.stations.sort((a, b) =>
+    Number(included_(b, c)) - Number(included_(a, c)) || Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
   const known = [...new Set(data.stations.map(s => s.region).filter(x => /^DE[A-Z0-9]{3}$/.test(x)))];
   ctl.regionConflict = !!(c.region && known.length && !known.includes(c.region));
   if (!c.region && known.length === 1 && data.stations.every(s => s.region === known[0])) c.region = known[0];
@@ -1640,9 +1702,9 @@ function readPopulation_(ss, c) {
 }
 
 function measure_(ss, p, c, ctl, started, stations) {
-  const feed = providerData_(c, p, ctl, started);
+  const feed = providerData_(c, p, ctl, started, stations);
   const now = ctl.received,
-    live = canonicalize_(stations, feed.stations);
+    live = feed.stations;
   updateStations_(stations, live, now);
   for (const s of stations.values()) s.generation = c.generation;
   const row = row_(now, feed.name, live, feed.errors, c);
@@ -1668,7 +1730,9 @@ function runCollector_(started) {
   if (row && row[10] !== c.generation) row = null;
   const same = row && row[0] === Math.floor(started / TM.step);
   const revision = () => String(c.generation) + '-' + row[1];
-  const pending = row && (ctl.sheetRev !== revision() || ctl.exportEnabled !== c.export_json || c.export_json && ctl.driveRev !== revision());
+  const needsRedaction = ctl.distancesRedacted === undefined || (!c.distanceClasses && !ctl.distancesRedacted);
+  const pending = row && (needsRedaction || ctl.sheetRev !== revision() ||
+    ctl.exportEnabled !== c.export_json || (c.export_json && ctl.driveRev !== revision()));
   let m;
   try {
     if (same && !pending) {
@@ -1710,7 +1774,7 @@ function runCollector_(started) {
       const current = [...m.values()].filter(s => s.seen === row[1]);
       const feedback = ctl.reviewDay === reviewDay ? [] : readFeedback_(ss, c);
       const now = Date.now();
-      const result = build_(c, rows, current, now, nextDelivery_(now, c), ctl, logs, feedback);
+      const result = build_(c, rows, current, now, nextDelivery_(now, c), ctl, logs, feedback, m.values());
       state = result.state;
       if (ctl.feedbackError) state.quality.flags.push(ctl.feedbackError);
       if (ctl.mail === 'DELIVERY_UNCERTAIN' || ctl.mail === 'ADDRESS_INVALID' || ctl.mail === 'NO_QUOTA') state.quality.flags.push('MAIL_' + ctl.mail);
@@ -2575,7 +2639,7 @@ function writeStations_(sh, m) {
 }
 function row_(ms, name, stations, errors, c) {
   const l = local_(ms),
-    a = stations.filter(s => s.open && validPrice_(s.price) && included_(s,c));
+    a = stations.filter(s => s.open && validPrice_(s.price));
   const prices = Object.fromEntries(a.map(s => [s.id, s.price]));
   return [Math.floor(ms / TM.step), ms, l.day, l.slot, name || '',
     name ? a.length >= 3 ? 'OK' : 'THIN' : errors[0] || 'NO_PROVIDER',
@@ -2637,8 +2701,17 @@ function initialize_(ss) {
       fail_('WRONG_SHEET_SCHEMA');
   }
   const cfg=ss.getSheetByName('Config');
-  cfg.getRange('B8:B9').setNumberFormat('@');
-  if (cfg.getLastRow()===1) cfg.getRange(2,1,DEFAULTS.length,3).setValues(DEFAULTS);
+  const fresh=cfg.getLastRow()===1;
+  const settings=fresh ? DEFAULTS : cells_(cfg);
+  settings.forEach(([key,value],i)=>{
+    if (!['deadline','task_times','extra_closed_dates'].includes(key)) return;
+    const cell=cfg.getRange(i+2,2);
+    // Read before changing the format, or a date may turn into a serial number.
+    const normalized=key==='extra_closed_dates' ? configDates_(value) : value;
+    cell.setNumberFormat('@');
+    if (!fresh && normalized!==value) cell.setValue(normalized);
+  });
+  if (fresh) cfg.getRange(2,1,DEFAULTS.length,3).setValues(DEFAULTS);
   cfg.setColumnWidth(1,225);
   cfg.setColumnWidth(2,205);
   cfg.setColumnWidth(3,515);
@@ -2652,19 +2725,32 @@ function initialize_(ss) {
 }
 
 function context_(ss,c,p) {
-  // The actual comparison, including geographic inputs, never goes into Control or JSON.
-  const signature=JSON.stringify([TM.version,c.lat,c.lng,c.area,c.region,c.radius_km,c.fuel,c.tank_from,
-    c.tank_to,c.excluded_station_ids,c.unavailable_98_ids,c.confirmed_super_plus_ids,c.extra_closed_dates]);
+  // The signature remains private. Recognize only the exact 2.1.0 layout.
+  const signature=JSON.stringify([TM.dataFormat,c.lat,c.lng,c.radius_km,c.fuel]);
   const prev=json_(p.getProperty('TM_CONTEXT'),{});
-  if (signature!==prev.signature) {
-    c.generation=(prev.generation||0)+1;
-    const value=JSON.stringify({signature,generation:c.generation});
-    if (value.length>7800) fail_('CONFIG_TOO_LARGE');
-    p.setProperty('TM_CONTEXT',value);
-  } else c.generation=prev.generation;
+  const old=json_(prev.signature,null);
+  const legacy=Array.isArray(old) && old.length===13 && old[0]==='2.1.0' && TM.dataFormat===1;
+  const compatible=legacy && JSON.stringify([1,old[1],old[2],old[5],old[6]])===signature;
   const ctl=json_(ss.getSheetByName('Control').getRange('A2').getValue(),{});
-  if (ctl.generation===c.generation) return ctl;
-  return {generation:c.generation,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
+  if (legacy) {
+    // 2.1 could have backed off on ordinary night closures. Keep all HTTP limits.
+    for (const [name, fault] of Object.entries(ctl.fail || {}))
+      if (fault.code==='NO_OPEN_PRICES') delete ctl.fail[name];
+  }
+  if (signature!==prev.signature) {
+    c.generation=compatible ? prev.generation : Math.max(prev.generation||0,ctl.generation||0)+1;
+    p.setProperty('TM_CONTEXT',JSON.stringify({signature,generation:c.generation}));
+  } else c.generation=prev.generation;
+  const key=JSON.stringify([c.area,c.region,c.tank_from,c.tank_to,c.regional_history]);
+  if (ctl.generation===c.generation) {
+    // Invalidate derived caches independently of the observations and frozen logs.
+    if (ctl.regionKey!==key) {
+      ctl.regional=null;
+      ctl.regionKey=key;
+    }
+    return ctl;
+  }
+  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
 }
 
 function saveControl_(ss,ctl) {
@@ -2721,15 +2807,26 @@ function validateState_(s) {
 }
 
 function publish_(ss, c, s, ctl, p) {
+  // A retry or manual export can still be carrying an unmodified 2.1.0 State.
+  let redact = false;
+  for (const station of Object.values(s.station_plan.directory)) {
+    if ('distance_m' in station || (!c.distanceClasses && 'distance_class' in station)) {
+      delete station.distance_m;
+      delete station.distance_class;
+      redact = true;
+    }
+  }
+  if (redact) ctl.driveRev = null;
   const data = validateState_(s);
   const sh = ss.getSheetByName('State');
-  if (ctl.sheetRev !== s.revision || ctl.exportEnabled !== c.export_json) {
+  if (redact || ctl.sheetRev !== s.revision || ctl.exportEnabled !== c.export_json) {
     sh.getRange('A1').setValue(data);
     sh.getRange('A2').setValue(s.source);
     board_(ss, s);
     SpreadsheetApp.flush();
     ctl.sheetRev = s.revision;
   }
+  ctl.distancesRedacted = !c.distanceClasses;
   ctl.exportEnabled = c.export_json;
   if (!c.export_json) {
     sh.getRange('A3').setValue('INAKTIV · vorherige Datei nicht mehr verwenden');
@@ -2754,13 +2851,19 @@ function publish_(ss, c, s, ctl, p) {
 }
 
 // ----- Stations.gs -----
+// Reject every participant in an ambiguous mapping, regardless of feed order.
 function unique_(a) {
-  const m = new Map();
+  const ids = new Set(), tp = new Set(), duplicate = new Set(), duplicateTp = new Set();
   for (const s of a) {
-    if (m.has(s.id)) fail_('DUPLICATE_STATION');
-    m.set(s.id, s);
+    if (ids.has(s.id)) duplicate.add(s.id);
+    ids.add(s.id);
+    if (!s.tp_id) continue;
+    if (tp.has(s.tp_id)) duplicateTp.add(s.tp_id);
+    tp.add(s.tp_id);
   }
-  return [...m.values()];
+  const clean = a.filter(s => !duplicate.has(s.id) && !duplicateTp.has(s.tp_id));
+  if (a.length && !clean.length) fail_('DUPLICATE_STATION');
+  return clean;
 }
 function canonicalize_(m, live) {
   const aliases = new Map([...m.values()].filter(s => s.tp_id && !s.id.startsWith('tp:')).map(s => [s.tp_id, s.id]));
@@ -2805,15 +2908,11 @@ function updateStations_(m, live, now) {
       seen: now
     };
     if (h) {
-      v.special_unknown = !!(x.special_unknown || old.special_unknown);
       v.hours_checked = now;
-      if (old.overrides?.length) v.overrides = old.overrides.filter(o => o.to >= local_(now).day + 'T00:00');
     } else if (old.hours && !old.hours.unknown && (!x.hours || x.hours.unknown && !x.hours_reported)) {
       v.hours = old.hours;
       v.hours_checked = old.hours_checked;
       v.full24 = old.full24;
-      v.overrides = old.overrides;
-      v.special_unknown = old.special_unknown;
     } else {
       v.hours = x.hours || {
         unknown: true,
@@ -2821,6 +2920,9 @@ function updateStations_(m, live, now) {
       };
       v.hours_checked = null;
     }
+    // List responses describe regular hours only, even when those hours change.
+    v.special_unknown = !!(old.special_unknown || x.special_unknown);
+    if (old.overrides?.length) v.overrides = old.overrides.filter(o => o.to >= local_(now).day + 'T00:00');
     m.set(x.id, v);
   }
   for (const [id, x] of m) if (now - x.seen > 28 * 86400000) m.delete(id);
@@ -2832,7 +2934,7 @@ function tpParse_(d) {
   if (!d || !Array.isArray(d.items) || !Number.isInteger(d.count) || d.count !== d.items.length || d.count >= 500 || !d.count) fail_('TP_SCHEMA_OR_TRUNCATED');
   const out = [];
   for (const s of d.items) {
-    if (!s || !id_(s.id) || !['open', 'closed', 'no_prices'].includes(s.status)) fail_('TP_SCHEMA');
+    if (!s || !id_(s.id) || !['open', 'closed', 'no_prices'].includes(s.status)) continue;
     const invalid = s.priceCents != null && !validPrice_(s.priceCents);
     const id = id_(s.externalId) ? s.externalId.toLowerCase() : 'tp:' + s.id.toLowerCase();
     if (s.isActive === false) continue;
@@ -2845,6 +2947,7 @@ function tpParse_(d) {
       address,
       distance_m: Number.isFinite(s.distanceM) ? s.distanceM : null,
       open: s.status === 'open',
+      closed: s.status === 'closed',
       price: s.status === 'open' && validPrice_(s.priceCents) ? s.priceCents : null,
       price_ts: s.priceTs || null,
       seen_ts: s.lastSeenAt || null,
@@ -2858,6 +2961,7 @@ function tpParse_(d) {
       full24: s.isOpen24h === true
     });
   }
+  if (!out.length) fail_('TP_SCHEMA');
   return unique_(out);
 }
 
@@ -2865,7 +2969,7 @@ function regional_(c, p, ctl, now) {
   const l = local_(now);
   if (!c.regional_history || !c.region || ctl.regionConflict) return null;
   const group = p.getProperty('TANKPULS_KEY') ? 'tankpuls' : 'region';
-  if (ctl.regional?.checked_day === l.day) return ctl.regional;
+  if (ctl.regional?.checked_day === l.day && ctl.regional.code === c.region) return ctl.regional;
   const base = {
     checked_day: l.day,
     code: c.region,
@@ -2916,8 +3020,9 @@ function regional_(c, p, ctl, now) {
 function tkParse_(d) {
   if (!d || d.ok !== true) fail_('TK_REJECTED');
   if (!Array.isArray(d.stations) || !d.stations.length) fail_('TK_SCHEMA');
-  return unique_(d.stations.map(s => {
-    if (!s || !id_(s.id) || typeof s.isOpen !== 'boolean') fail_('TK_SCHEMA');
+  const valid = d.stations.filter(s => s && id_(s.id) && typeof s.isOpen === 'boolean');
+  if (!valid.length) fail_('TK_SCHEMA');
+  return unique_(valid.map(s => {
     const p = typeof s.price === 'number' ? Math.round(s.price * 1000) : null;
     const invalid = p !== null && !validPrice_(p);
     return {
@@ -2926,6 +3031,7 @@ function tkParse_(d) {
       address: [text_(s.street), text_(s.houseNumber)].filter(Boolean).join(' ') + ', ' + [text_(s.postCode), text_(s.place)].filter(Boolean).join(' '),
       distance_m: Number.isFinite(s.dist) ? Math.round(s.dist * 1000) : null,
       open: s.isOpen,
+      closed: !s.isOpen,
       price: s.isOpen && validPrice_(p) ? p : null,
       price_issue: invalid ? 'INVALID_PRICE' : null
     };
@@ -2954,15 +3060,15 @@ function tkDetail_(d, id) {
     hours: h,
     full24: s.wholeDay === true,
     overrides: parsed.filter(Boolean),
-    special_unknown: parsed.some(x => !x)
+    special_unknown: (s.overrides != null && !Array.isArray(s.overrides)) || parsed.some(x => !x)
   };
 }
 
 function detailDue_(m, now) {
   return [...m.values()].filter(s =>
     !s.id.startsWith('tp:') && now-s.seen<3600000 &&
-    (!s.hours_checked || now-s.hours_checked>7*TM.day) &&
-    (!s.detail_attempt || now-s.detail_attempt>TM.day))
+    (s.special_unknown || !s.hours_checked || now-s.hours_checked>7*TM.day) &&
+    (!s.detail_attempt || now-s.detail_attempt>=TM.day))
     .sort((a,b)=>Number(b.open)-Number(a.open) ||
       (a.price??9999)-(b.price??9999) || (a.hours_checked||0)-(b.hours_checked||0))[0];
 }
@@ -2976,9 +3082,9 @@ function refreshDetail_(m, c, p, ctl, now) {
   try {
     const d = request_('https://creativecommons.tankerkoenig.de/json/detail.php?id=' + encodeURIComponent(s.id) + '&apikey=' + encodeURIComponent(p.getProperty('TANKERKOENIG_KEY')), null, 'tk').d;
     const h = tkDetail_(d, s.id);
-    Object.assign(s, h, {
-      hours_checked: now
-    });
+    // Only the detail feed can resolve an ambiguous special schedule.
+    delete s.detail_error;
+    Object.assign(s, h, {hours_checked: now});
   } catch (e) {
     s.detail_error = code_(e);
     if (['HTTP_429', 'HTTP_401', 'HTTP_403', 'FETCH_ERROR'].includes(code_(e))) markFail_(ctl, 'tankerkoenig', e, now);

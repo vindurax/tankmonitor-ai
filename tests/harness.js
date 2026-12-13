@@ -112,7 +112,9 @@ function makeEnv(bundle = false) {
       this.sh.rows.splice(this.r - 1, this.n);
       return this;
     }
-    setNumberFormat() {
+    setNumberFormat(pattern) {
+      for (let i=0; i<this.n; i++) for (let j=0; j<this.m; j++)
+        this.sh.formats.set([this.r+i, this.c+j].join(','), pattern);
       return this;
     }
     setVerticalAlignment() {
@@ -141,7 +143,17 @@ function makeEnv(bundle = false) {
     constructor(name) {
       this.name = name;
       this.rows = [];
+      this.formats = new Map();
       this.max = 1000;
+    }
+    // Simulated UI input. Model exactly the ISO date coercion needed for Config.
+    enter(r, c, value) {
+      if (this.formats.get([r,c].join(',')) !== '@' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const utc = Date.parse(value + 'T00:00:00Z');
+        const offset = Number(Utilities.formatDate(new Date(utc),'Europe/Berlin','H'));
+        value = new Date(utc - offset * 3600000);
+      }
+      this.getRange(r,c).setValue(value);
     }
     setName(n) {
       this.name = n;
@@ -261,7 +273,7 @@ function makeEnv(bundle = false) {
         ok: true,
         stations: stations().map(s => ({
           id: s.externalId,
-          isOpen: true,
+          isOpen: s.status === 'open',
           price: s.priceCents / 1000,
           street: s.street,
           brand: s.name,
@@ -274,7 +286,8 @@ function makeEnv(bundle = false) {
         ok: true,
         station: {
           id: new URL(url).searchParams.get('id'),
-          wholeDay: true
+          wholeDay: true,
+          ...f.detail
         }
       };
     } else if (url.includes('history/nuts/')) {

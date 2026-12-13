@@ -37,7 +37,7 @@ function writeStations_(sh, m) {
 }
 function row_(ms, name, stations, errors, c) {
   const l = local_(ms),
-    a = stations.filter(s => s.open && validPrice_(s.price) && included_(s,c));
+    a = stations.filter(s => s.open && validPrice_(s.price));
   const prices = Object.fromEntries(a.map(s => [s.id, s.price]));
   return [Math.floor(ms / TM.step), ms, l.day, l.slot, name || '',
     name ? a.length >= 3 ? 'OK' : 'THIN' : errors[0] || 'NO_PROVIDER',
@@ -99,8 +99,17 @@ function initialize_(ss) {
       fail_('WRONG_SHEET_SCHEMA');
   }
   const cfg=ss.getSheetByName('Config');
-  cfg.getRange('B8:B9').setNumberFormat('@');
-  if (cfg.getLastRow()===1) cfg.getRange(2,1,DEFAULTS.length,3).setValues(DEFAULTS);
+  const fresh=cfg.getLastRow()===1;
+  const settings=fresh ? DEFAULTS : cells_(cfg);
+  settings.forEach(([key,value],i)=>{
+    if (!['deadline','task_times','extra_closed_dates'].includes(key)) return;
+    const cell=cfg.getRange(i+2,2);
+    // Read before changing the format, or a date may turn into a serial number.
+    const normalized=key==='extra_closed_dates' ? configDates_(value) : value;
+    cell.setNumberFormat('@');
+    if (!fresh && normalized!==value) cell.setValue(normalized);
+  });
+  if (fresh) cfg.getRange(2,1,DEFAULTS.length,3).setValues(DEFAULTS);
   cfg.setColumnWidth(1,225);
   cfg.setColumnWidth(2,205);
   cfg.setColumnWidth(3,515);
@@ -114,19 +123,32 @@ function initialize_(ss) {
 }
 
 function context_(ss,c,p) {
-  // The actual comparison, including geographic inputs, never goes into Control or JSON.
-  const signature=JSON.stringify([TM.version,c.lat,c.lng,c.area,c.region,c.radius_km,c.fuel,c.tank_from,
-    c.tank_to,c.excluded_station_ids,c.unavailable_98_ids,c.confirmed_super_plus_ids,c.extra_closed_dates]);
+  // The signature remains private. Recognize only the exact 2.1.0 layout.
+  const signature=JSON.stringify([TM.dataFormat,c.lat,c.lng,c.radius_km,c.fuel]);
   const prev=json_(p.getProperty('TM_CONTEXT'),{});
-  if (signature!==prev.signature) {
-    c.generation=(prev.generation||0)+1;
-    const value=JSON.stringify({signature,generation:c.generation});
-    if (value.length>7800) fail_('CONFIG_TOO_LARGE');
-    p.setProperty('TM_CONTEXT',value);
-  } else c.generation=prev.generation;
+  const old=json_(prev.signature,null);
+  const legacy=Array.isArray(old) && old.length===13 && old[0]==='2.1.0' && TM.dataFormat===1;
+  const compatible=legacy && JSON.stringify([1,old[1],old[2],old[5],old[6]])===signature;
   const ctl=json_(ss.getSheetByName('Control').getRange('A2').getValue(),{});
-  if (ctl.generation===c.generation) return ctl;
-  return {generation:c.generation,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
+  if (legacy) {
+    // 2.1 could have backed off on ordinary night closures. Keep all HTTP limits.
+    for (const [name, fault] of Object.entries(ctl.fail || {}))
+      if (fault.code==='NO_OPEN_PRICES') delete ctl.fail[name];
+  }
+  if (signature!==prev.signature) {
+    c.generation=compatible ? prev.generation : Math.max(prev.generation||0,ctl.generation||0)+1;
+    p.setProperty('TM_CONTEXT',JSON.stringify({signature,generation:c.generation}));
+  } else c.generation=prev.generation;
+  const key=JSON.stringify([c.area,c.region,c.tank_from,c.tank_to,c.regional_history]);
+  if (ctl.generation===c.generation) {
+    // Invalidate derived caches independently of the observations and frozen logs.
+    if (ctl.regionKey!==key) {
+      ctl.regional=null;
+      ctl.regionKey=key;
+    }
+    return ctl;
+  }
+  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
 }
 
 function saveControl_(ss,ctl) {

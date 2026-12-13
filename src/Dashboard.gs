@@ -62,7 +62,7 @@ function board_(ss,s) {
     ['Beobachtet',describe_(s,s.station_plan.current[0])],
     ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
     ['DATENSTAND',stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
-    ['Abdeckung',s.quality.coverage24_pct+' % in 24 h   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
+    ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
     ['Aufgabenzeiten',scheduleText_(s)],
     ['Aufwärmphase',s.history_status ? 'Import offen '+s.history_status.remaining+' · übersprungen '+s.history_status.skipped : 'Lokale Messreihe'],

@@ -61,16 +61,21 @@ function markFail_(ctl, name, e, now) {
   };
 }
 
-function live_(name, c, p, ctl, now) {
+function live_(name, c, p, ctl, now, report = {}) {
   const common = 'lat=' + c.lat + '&lng=' + c.lng + '&rad=' + c.radius_km;
   if (name === 'tankpuls') {
     const r = request_('https://api.tankpuls.de/api/stations/search?' + common + '&fuel=' + c.base + '&limit=500', p.getProperty('TANKPULS_KEY'), 'tp');
     ctl.key_warning = r.h['x-api-key-status']?.startsWith('invalid_credentials') ? 'TANKPULS_KEY_INVALID' : null;
-    return tpParse_(r.d);
+    const rows = tpParse_(r.d);
+    report.total = r.d.items.filter(s => s?.isActive !== false).length;
+    return rows;
   }
   const key = p.getProperty('TANKERKOENIG_KEY');
   ctl.tk_last = now;
-  return tkParse_(request_('https://creativecommons.tankerkoenig.de/json/list.php?' + common + '&sort=dist&type=' + c.base + '&apikey=' + encodeURIComponent(key), null, 'tk').d);
+  const data = request_('https://creativecommons.tankerkoenig.de/json/list.php?' + common + '&sort=dist&type=' + c.base + '&apikey=' + encodeURIComponent(key), null, 'tk').d;
+  const rows = tkParse_(data);
+  report.total = data.stations.length;
+  return rows;
 }
 function screenPrices_(a, now) {
   const p = a.filter(s => s.open && validPrice_(s.price)).map(s => s.price),
@@ -102,11 +107,14 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
       continue;
     }
     try {
-      const rows = fetcher(name);
+      const report = {};
+      const rows = fetcher(name, report);
       const a = screenPrices_(rows, ctl.received || now);
       if (!a.length) fail_('NO_STATIONS');
       const open = a.filter(s => s.open && validPrice_(s.price)).length;
-      if (!open) fail_('NO_OPEN_PRICES');
+      // A reported closure is evidence. Missing prices or rejected open prices aren't.
+      if (!open && !a.every(s => s.closed === true)) fail_('NO_OPEN_PRICES');
+      if (report.total > a.length) errors.push(name + ':PARTIAL_FEED');
       delete ctl.fail[name];
       return {
         name,

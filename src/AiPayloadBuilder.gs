@@ -27,6 +27,40 @@ function warnings_(good, latest, stations, days, c, now) {
   return flags;
 }
 
+// Count the current and previous 95 UTC buckets, including missing calls.
+// A Berlin day can change length. Both tank windows start after the DST switch.
+function coverage_(live, c, now) {
+  const end = Math.floor(now / TM.step) + 1, start = end - 96;
+  const today = local_(now).day, expected = new Set();
+  for (const date of [addDay_(today, -1), today]) {
+    const first = timeOn_(date, c.tank_from * 60) / TM.step;
+    const after = first + 4 * (c.tank_to - c.tank_from);
+    for (let b = Math.max(start, first); b < Math.min(end, after); b++) expected.add(b);
+  }
+  const fetched = new Set(), dense = new Set();
+  for (const r of live) {
+    if (!r.provider || r.bucket < start || r.bucket >= end || r.ms > now) continue;
+    fetched.add(r.bucket);
+    if (expected.has(r.bucket) && r.status === 'OK') dense.add(r.bucket);
+  }
+  return {fetch: 100 * fetched.size / 96, prices: 100 * dense.size / expected.size};
+}
+
+// Reapply today's exclusions for training. Keep raw prices for frozen decisions.
+function modelRows_(rs, c, population) {
+  const excluded = new Set([...(c.excluded_station_ids || []),
+    ...(c.fuel === 'super_plus' ? c.unavailable_98_ids || [] : [])]);
+  if (!excluded.size) return rs;
+  for (const s of population) if (!included_(s,c)) excluded.add(s.id);
+  return rs.map(r => {
+    if (!r.provider) return r;
+    const prices = Object.fromEntries(Object.entries(r.prices).filter(([id]) => !excluded.has(id)));
+    const values = Object.values(prices);
+    return {...r, prices, open: values.length, p10: q_(values, .1),
+      status: values.length >= 3 ? 'OK' : 'THIN'};
+  });
+}
+
 function analysis_(rows, stations, c, now, ctl) {
   const today = local_(now).day,
     live = rows.filter(r => !r.imported);
@@ -34,12 +68,14 @@ function analysis_(rows, stations, c, now, ctl) {
     fetched = last_(live.filter(r => r.provider));
   const usable = live.filter(r => r.status === 'OK'),
     good = last_(usable);
-  const coverage = Math.min(100, Math.round(100 * new Set(usable.filter(r => r.ms > now - TM.day).map(r => r.bucket)).size / 96));
+  const coverage = coverage_(live, c, now);
+  const minimum = Math.min(coverage.fetch, coverage.prices);
   const flags = [];
   if (!fetched || now - fetched.ms > TM.maxAge) flags.push('STALE');
   if (!latest?.provider) flags.push('NO_FEED');
   else if (latest.status !== 'OK') flags.push('THIN');
-  if (coverage < 85) flags.push('LOW_COVERAGE');
+  if (coverage.fetch < 85) flags.push('LOW_COVERAGE');
+  if (coverage.prices < 85) flags.push('LOW_PRICE_DENSITY');
   if (ctl.key_warning) flags.push(ctl.key_warning);
   if (ctl.truncated) flags.push('NEAREST_ONLY');
   if (ctl.regionConflict) flags.push('REGION_CONFLICT');
@@ -66,8 +102,8 @@ function analysis_(rows, stations, c, now, ctl) {
   if (diag.days >= 2 && diag.n >= 100 && (diag.mae_ct > 5 || diag.mae_ct > 3 && diag.mae_ct > 1.5 * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
   const observed = !!latest?.provider && !flags.includes('STALE');
   const blocked = ['THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
-  const allow = observed && !flags.some(x => blocked.includes(x)) && (coverage >= 80 || imported);
-  const grade = !allow ? 'INSUFFICIENT' : imported || coverage < 85 ? 'LIMITED' : 'READY';
+  const allow = observed && !flags.some(x => blocked.includes(x)) && (minimum >= 80 || imported);
+  const grade = !allow ? 'INSUFFICIENT' : imported || minimum < 85 ? 'LIMITED' : 'READY';
   return {
     adapt,
     shadow,
@@ -80,15 +116,17 @@ function analysis_(rows, stations, c, now, ctl) {
     quality: {
       grade,
       flags,
-      coverage24_pct: coverage,
+      coverage24_pct: Math.round(coverage.fetch),
+      price_coverage24_pct: Math.round(coverage.prices),
       days: adapt.train.length
     }
   };
 }
 
-function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
+function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population = live) {
   if (delivery < cutoff) fail_('EARLY_DELIVERY');
-  const rs = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
+  const raw = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
+  const rs = modelRows_(raw, c, population);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
   const a = analysis_(rs, stations, c, cutoff, ctl);
   const {
@@ -100,12 +138,13 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
   // Outcomes are closed on the next local day. Never recompute historical choices from current stations.
   const reviewDay = local_(cutoff).day;
   if (ctl.reviewDay !== reviewDay || !ctl.review) {
-    ctl.review = evaluate_(logs.filter(f => f.day < reviewDay), rs, cutoff, feedback);
+    ctl.review = evaluate_(logs.filter(f => f.day < reviewDay), raw, cutoff, feedback);
     ctl.reviewDay = reviewDay;
   }
   const evaluation = ctl.review;
   const hist = dayProfiles_(rs.filter(r => !r.imported && (!adapt.since || r.day >= adapt.since)), c, local_(cutoff).day);
-  const cacheKey = [local_(cutoff).day, adapt.since, hist.length, c.task_times, c.wait_ct].join('|');
+  const cacheKey = JSON.stringify([reviewDay, adapt.since, hist.length, c.task_times, c.wait_ct,
+    c.tank_from, c.tank_to, c.excluded_station_ids, c.fuel === 'super_plus' && c.unavailable_98_ids]);
   if (ctl.scheduleKey !== cacheKey) {
     ctl.schedule = scheduleAdvice_(hist, c);
     ctl.scheduleKey = cacheKey;
@@ -121,7 +160,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback) {
   const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct || 0;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
     quality.flags.push('DECISION_ERROR_HIGH');
-    quality.grade = 'LIMITED';
+    if (quality.grade === 'READY') quality.grade = 'LIMITED';
   }
   const decision = choose_(base.days_ahead, c, quality.grade, noise);
   if (!decision.pick && base.current.length) decision.reason = 'OBSERVATIONS_ONLY';

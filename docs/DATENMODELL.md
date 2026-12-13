@@ -1,0 +1,63 @@
+# Internes Datenmodell · 2.2.0
+
+Diese Referenz beschreibt die private Arbeitsmappe. Für die Weitergabe an einen KI-Task gilt der [State-Vertrag](STATE.md). Die Spaltenreihenfolge steht in `HEAD` in [Config.gs](../src/Config.gs). Header stehen in Zeile 1, Daten ab Zeile 2. Ausnahmen sind State und Dashboard. Systemzeilen weder sortieren noch manuell löschen.
+
+Zeitpunkte in den Tabellen sind Unix-Millisekunden. `day` ist ein lokales ISO-Datum in Europe/Berlin, `slot` eine Minute seit Mitternacht im Viertelstundenraster. Beobachtete Preise sind ganze Tausendstel Euro pro Liter der Basissorte. Abgeleitete Quantile können Nachkommastellen haben. Der ROZ-98-Aufschlag ist kein Bestandteil der Messreihe.
+
+## Tabellen im gebundenen Sheet
+
+| Tab | Spalten in Speicherreihenfolge | Bedeutung |
+| --- | --- | --- |
+| Config | A–C `key`, `value`, `meaning` | [Einstellungen](INSTALLATION.md#werte-im-tab-config). Deadline, Taskzeiten und Sondertage als Text. Ein bereits typisiertes Einzeldatum wird in Berliner Ortszeit gelesen. |
+| Snapshots | A–F `bucket_utc`, `received_ms`, `day`, `slot_min`, `provider`, `status` | UTC-Index = abgerundete Eingangszeit / 900000, Eingangszeit, lokaler Tag und Slot. Anbieter leer bei Ausfall. Status `OK` ab drei nutzbaren Preisen, sonst bei erfolgreichem Abruf `THIN`, bei Fehler erster Fehlercode oder `NO_PROVIDER`. |
+| Snapshots | G–K `reported`, `usable`, `p10_milli`, `prices_json`, `generation` | Zahl übernommener Stationen nach Bereinigung und Begrenzung auf 80, offene Stationen mit gültigem Preis, 10. Perzentil oder leer, Preisvektor, Generation. Ab 2.2 vor den aktuellen Auswertungsfiltern. |
+| Stations | A–F `id`, `name`, `address`, `received_ms`, `hours_checked_ms`, `metadata_json` | Aktueller Stationsbestand der aktiven Generation. Letzte Meldung und letzte bekannte Öffnungszeiten. Die Programmlogik liest das JSON und prüft die ID gegen A. |
+| History | A–D `import_ms`, `generation`, `id`, `intervals_json` | Pro Station sortierte Tripel `[von_ms,bis_ms,preis]`, Beginn inklusive, Ende exklusiv. Nur vor dem ersten lokalen Messtag und frühestens ab Import für die Modellbildung nutzbar. |
+| Forecasts | A–E `available_ms`, `generation`, `issue`, `revision`, `forecast_json` | Erstellungszeit, Generation, geplanter Termin, Referenz zur Messung, unveränderlicher Vergleichsstand. |
+| Feedback | A–F `received_ms`, `generation`, `revision`, `client`, `pick`, `reason` | Vom Sammler angenommene Wahl. Die separate [Inbox](STATE.md#freiwillige-eingabe) enthält nur die vier letzten Spalten. |
+| Control | A1 `control_json`, A2 JSON | Arbeitsstand und Wiederanlauf. Das ID-Verzeichnis ist zum Lesen der Preisvektoren erforderlich. |
+| State | A1–A4 | State-JSON, Quellenhinweis, Drive-Link oder Inaktivvermerk, optional Link zur separaten Inbox. |
+| Dashboard | A1–B17 | Bei Veröffentlichung neu erzeugte Beschriftungen und Werte. Keine Eingabefelder. |
+
+### Preisvektor und Stationsdaten
+
+`prices_json` ist ein flaches Array aus Paaren `[index,preis,index,preis,…]`. Bei `keys = ["a","b"]` bezeichnet `[1,1749,0,1759]` den Preis 1,749 für b und 1,759 für a. Ab 480 Schlüsseln steht für neue IDs direkt ein String an der Indexposition. Alte Objekte in der Form `{"a":1759}` bleiben lesbar. Fehlende Preise fehlen als Paar. Das Verzeichnis wird vor dem Snapshot gesichert.
+
+`metadata_json` enthält `id`, ggf. `tp_id`, Name, Adresse, `distance_m`, ggf. `region` und `area`, `generation`, `seen`, `open`, ggf. `closed`, `price`, `price_issue`, `price_ts` und `seen_ts`. Die letzten beiden sind Quellzeitstempel. `hours.days[0..6]` enthält Montag bis Sonntag jeweils Intervalle aus Start- und Endminute, ergänzt um `hours.unknown`, `hours_reported`, `full24` und `hours_checked`. `overrides` enthält lokale `from`- und `to`-Zeitpunkte und `closed`. `special_unknown` sperrt Planfenster bis zur Klärung. `detail_attempt` und `detail_error` halten Zeitpunkt und Fehler des letzten Detailversuchs fest.
+
+## Control!A2
+
+Felder entstehen bedarfsweise. Zeitpunkte sind Millisekunden, Angaben mit „Tag“ lokale ISO-Daten. Ein fehlender Dienststatus kann bedeuten, dass der Dienst noch nie lief.
+
+| Felder | Funktion |
+| --- | --- |
+| `generation`, `keys` | Aktuelle Population und stabiles, nullbasiertes Stationsverzeichnis dieser Generation. |
+| `phase`, `error`, `received`, `load_ms`, `total_ms` | Phase des Hauptlaufs von `fetch` über `snapshot`, `analysis`, `publish`, `mail` bis `complete`, bereinigter Fehler, Eingangszeit, Dauer bis Eingang und Laufdauer bis vor der abschließenden Speicherung. |
+| `fail`, `errors`, `key_warning` | Je Gruppe `tankpuls`, `tankerkoenig`, `region` oder `details` ggf. `{n,code,until}` für Fehlerserie und nächste Freigabe. Dazu Hinweise des letzten Abrufs und ggf. ungültiger TankPuls-Schlüssel. |
+| `tk_ready`, `tk_last`, `truncated`, `mismatch` | Zustimmung plus Schlüssel, letzter direkter TK-Aufruf, Begrenzung auf 80 Stationen, Zeitpunkt des letzten kritischen Quellenwechsels. |
+| `regionKey`, `regionConflict`, `regional` | Schlüssel für Bundesland, konfigurierte Region, Tankzeiten und Regionaloption, Widerspruch zur Quelle, zwischengespeicherter Regionalstand. |
+| `queue`, `skipped`, `importError`, `historyStatus` | Wartende Paare aus Stations- und TankPuls-ID, übersprungene Einträge, letzter Importfehler, veröffentlichte Zusammenfassung. |
+| `profile_since`, `shadow_since` | Jeweilige Untergrenze nach erkanntem Profilbruch, ggf. null. |
+| `reviewDay`, `review`, `scheduleKey`, `schedule` | Tag und Ergebnis der letzten Bewertung, Vergleichsschlüssel und Ergebnis der Taskzeitprüfung. |
+| `sheetRev`, `driveRev`, `exportEnabled`, `distancesRedacted` | Zuletzt erfolgreich veröffentlichte Revisionen, Exportstatus und Verarbeitung mit abgeschalteten Entfernungsklassen. Bei ausstehender Veröffentlichung ist ein erneuter Versuch möglich. |
+| `feedback`, `feedbackError` | Inbox konfiguriert und ggf. Fehler beim Zugriff. |
+| `mail`, `lastAlert`, `alertDay`, `inDip`, `adviceSent` | Versandstatus, Reservierungszeit und Tag des letzten Preisalarms, laufende Tiefpreisphase und letzter reservierter Zeitvorschlag. `RESERVED` schützt vor Doppelversand, `SENT` bestätigt den Aufruf, nicht den Empfang. |
+
+## Forecasts!E · eingefrorenes JSON
+
+| Feld | Kodierung |
+| --- | --- |
+| `issue`, `day`, `due` | Termin als `JJJJ-MM-TT@HH:MM`, lokaler Ausgangstag, nominelle Zustellzeit in ms. |
+| `available`, `received`, `revision` | Erstellungszeit beim Speichern, Eingangszeit der Messung, Generation und Eingangszeit mit Bindestrich. |
+| `version`, `base`, `wait_ct`, `grade` | Programmversion, Basissorte, damalige Schwelle in ct/l und Qualität. |
+| `meta[j]` | `[id,bestätigt,entfernung_m_oder_null]`. Lokaler Index j für genau diese Prognose, unabhängig von `Control.keys`. Bei direkten Sorten ist die Bestätigung wahr. |
+| `eligible[i]` | Zulässige Startbereiche für Zieltag i ab 0. Je Station `[j,ersterStart,letzterStart,…]`, beide Grenzen inklusive, lokale Minuten im 15-Minuten-Raster. Mehrere Paare erlauben Unterbrechungen. Ohne Freigabe kann das gesamte Array leer sein. |
+| `primary`, `shadow`, `naive` | Basismodell, Modell C und Vortagsregel mit je `action`, `pick` (Schlüssel oder null) und `picks`. Jeder Eintrag `picks[key]` enthält `[j,startminute,score_milli]`. |
+
+Für `eligible[0] = [[2,570,600]]` sind an Station `meta[2]` heute 09:30, 09:45 und 10:00 als Start zulässig. `picks.D0A = [2,585,1749]` steht für 09:45–10:45 mit Basisscore 1,749 €/l. Nur die zeitgerecht eingefrorene Auswahl wird bewertet. Ausschlüsse von heute ändern weder alte Kandidaten noch die zugehörigen Rohmessungen.
+
+## Generation und Aufbewahrung
+
+Die Skripteigenschaft `TM_CONTEXT` enthält `generation` und den privaten JSON-String `signature` aus Datenformat, Breitengrad, Längengrad, Radius und Zielsorte. Der Sammler liest beim ersten Wechsel aus 2.1.0 genau diese fachlichen Werte aus der alten 13-teiligen Signatur. Bei Übereinstimmung behält er Generation und Verzeichnis. Einträge, die schon unter 2.1.0 getrennt oder gar nicht erfasst wurden, werden nicht nachträglich zusammengeführt oder ergänzt.
+
+Bei einem Wechsel der Datenbasis werden bisherige Messungen, Importe, Prognosen und Rückmeldungen von der aktuellen Sicht getrennt. Das Stationsverzeichnis wird neu aufgebaut. Alte komprimierte Vektoren benötigen jeweils das zugehörige alte Verzeichnis. Der Sammler behält nur das aktive Verzeichnis. Die reguläre Bereinigung läuft nach 28 × 24 Stunden. Sie erfasst weder die separate Inbox noch externe Kopien oder Versionsverläufe.

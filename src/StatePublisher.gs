@@ -10,15 +10,26 @@ function validateState_(s) {
 }
 
 function publish_(ss, c, s, ctl, p) {
+  // A retry or manual export can still be carrying an unmodified 2.1.0 State.
+  let redact = false;
+  for (const station of Object.values(s.station_plan.directory)) {
+    if ('distance_m' in station || (!c.distanceClasses && 'distance_class' in station)) {
+      delete station.distance_m;
+      delete station.distance_class;
+      redact = true;
+    }
+  }
+  if (redact) ctl.driveRev = null;
   const data = validateState_(s);
   const sh = ss.getSheetByName('State');
-  if (ctl.sheetRev !== s.revision || ctl.exportEnabled !== c.export_json) {
+  if (redact || ctl.sheetRev !== s.revision || ctl.exportEnabled !== c.export_json) {
     sh.getRange('A1').setValue(data);
     sh.getRange('A2').setValue(s.source);
     board_(ss, s);
     SpreadsheetApp.flush();
     ctl.sheetRev = s.revision;
   }
+  ctl.distancesRedacted = !c.distanceClasses;
   ctl.exportEnabled = c.export_json;
   if (!c.export_json) {
     sh.getRange('A3').setValue('INAKTIV · vorherige Datei nicht mehr verwenden');
