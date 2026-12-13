@@ -97,7 +97,9 @@ function mean_(values) {
 // Tasks and user windows start after 05:00, outside the repeated / missing DST hour.
 function timeOn_(day,minute) {
   const guess = Date.parse(day+'T'+slotStr_(minute)+':00Z');
-  return guess+(minute-local_(guess).minute)*60000;
+  // The UTC guess may already be tomorrow in Berlin.
+  const l = local_(guess);
+  return guess+((dayNum_(day)-dayNum_(l.day))*1440+minute-l.minute)*60000;
 }
 
 function nextDelivery_(now,c) {

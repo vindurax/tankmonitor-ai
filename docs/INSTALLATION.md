@@ -2,12 +2,19 @@
 
 Der [Schnellstart](../README.md#in-wenigen-schritten-zum-ersten-lauf) führt vom leeren Google Sheet zur ersten Messung. Diese Anleitung beschreibt die Entscheidungen danach. Nur eine Person sollte Trigger für dasselbe Projekt installieren. Jede Person sieht in Apps Script ihre eigenen installierbaren Trigger.
 
+## Update von 2.2.0 auf 2.3.0
+
+1. Behalte das gebundene Projekt, alle Skripteigenschaften, die Tabellen und die vorhandenen Trigger. Ersetze bei der Browserinstallation den gesamten Code durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei clasp nur die Module aus `src/` aktualisieren. Ein erneutes Setup oder ein neuer Import ist für diesen Wechsel nicht erforderlich.
+2. Führe `selfTest` aus (45 Prüfungen) und kontrolliere nach der nächsten **neuen Messung** `model = 2.3.0` und `schema = 5` in State!A1. Bei unverändertem Mittelpunkt, Radius und Kraftstoff bleibt die Zahl vor dem Bindestrich in `revision` gleich. Innerhalb derselben Viertelstunde kann die vorherige Revision stehen bleiben.
+3. Erneuere die private Aufgabenbeschreibung in jedem verwendeten KI-Client separat mit [Task-Instruktionen.txt](../Task-Instruktionen.txt). Übernimm die eigenen Links, die Clientkennung, Uhrzeiten und die bisherige Einstellung der Inbox. Bei einer angepassten Vorlage füge den [Abschnitt zu Regelbrüchen](audit-2.2.0/Task-Zusatz-Regelbruch.txt) direkt vor der Selbstprüfung ein. Der Austausch des Scripts aktualisiert geplante Aufgaben nicht.
+4. Prüfe eigene State-Leser auf den neuen Grund `NO_ERROR_ESTIMATE` und den möglichen Wert `noise_ct = null`. Gleiche beim nächsten geplanten Lauf Revision und Uhrzeit mit dem Sheet ab.
+
 ## Update von 2.1.0
 
 1. Sichere bei Bedarf eine private Kopie. Bleibe im **bisherigen gebundenen Projekt** und behalte die Skripteigenschaften einschließlich `TM_CONTEXT`, die Tabelle und `Control!A2`. Vermeide gleichzeitige Ausführungen während des Austauschs. Falls Du den Trigger mit `disableCollector` pausierst, aktiviere ihn zum Schluss wieder.
 2. Ersetze bei der Browserinstallation den gesamten bisherigen Code durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei einer bestehenden clasp-Installation aktualisiere nur `src/`. Führe `selfTest` und einmal `setup` aus. Das aktualisiert die Textformate einschließlich `extra_closed_dates`. Vorhandene Datumswerte werden als Berliner Kalendertag übernommen.
 3. Führe `collect` aus. Die Signatur wird bei unverändertem Mittelpunkt, Radius und Kraftstoff auf das neue Format umgestellt. Die aktive Generation, der Import und die Prognoseprotokolle bleiben erhalten. Die übliche 28-Tage-Bereinigung läuft weiter. Ein neuer Import ist nicht erforderlich.
-4. Kontrolliere nach einer **neuen Viertelstundenmessung** `model = 2.2.0`, die unveränderte Zahl vor dem Bindestrich in `revision`, die Profiltage und bei aktivem Export den gleichen Stand in Drive und State. Im laufenden Intervall kann noch die bestehende Entscheidung mit alter Modellversion erscheinen. Genaue Entfernungen werden auch bei Wiederveröffentlichung entfernt. Bei deaktiviertem Export frühere Dateien separat prüfen.
+4. Kontrolliere nach einer **neuen Viertelstundenmessung** `model = 2.3.0`, die unveränderte Zahl vor dem Bindestrich in `revision`, die Profiltage und bei aktivem Export den gleichen Stand in Drive und State. Im laufenden Intervall kann noch die bestehende Entscheidung mit alter Modellversion erscheinen. Genaue Entfernungen werden auch bei Wiederveröffentlichung entfernt. Bei deaktiviertem Export frühere Dateien separat prüfen.
 5. Falls eigene Auswertungen `distance_m` lesen, passe sie an den [State-Vertrag](STATE.md) an. Die mitgelieferten KI-Tasks benötigen das Feld nicht. Bei pausiertem Trigger `enableCollector` ausführen und die nächste Messung prüfen.
 
 Ein Wechsel zurück auf den alten Code kann wegen dessen Versionssignatur eine neue Generation auslösen. Bereits vor dem Update getrennte Datenbestände bleiben getrennt.
@@ -31,6 +38,12 @@ Wähle einen öffentlichen Punkt in Deiner Nähe, wenn ein genauer Wohnort für 
 **Änderung der Region.** Mittelpunkt, Bundesland und gegebenenfalls NUTS-Code zusammen ändern. Nur ein Wechsel von Mittelpunkt, Radius, Zielsorte oder inkompatiblem Datenformat trennt die aktive Messreihe. Bundesland, NUTS-Code, Tankzeiten, Stationslisten, lokale Sondertage und reine Versionswechsel behalten die Generation. Änderungen der Auswertung werden mit der nächsten neuen Messung sichtbar. Profiltage können sich je nach Filter ändern. Für den neuen Bestand den Import bei Bedarf erneut starten. Die alten Zeilen bis zur Bereinigung und die Google-Versionshistorie können frühere Ortsbezüge enthalten. Für vollständige organisatorische Trennung eine neue Datei und ein neues Projekt verwenden.
 
 **Anbieter.** `auto` priorisiert TankPuls. `tankpuls` unterbindet direkte Tankerkönig-Aufrufe. `tankerkoenig` bevorzugt die freigegebene Reserve, TankPuls bleibt Rückfalloption. Unterschiedliche API-Endpunkte können dieselbe vorgelagerte Quelle nutzen. TankPuls liefert beim anonymen Zugriff je Endpunktgruppe eigene Limits. Bei einem hinterlegten Schlüssel behandelt Tankmonitor eine Drosselung für alle Gruppen gemeinsam. Im Normalbetrieb sind bis zu 96 geplante Live-Intervalle pro 24 h möglich. Ausfälle, Detailabrufe, Import und Regionalabfragen verändern die Zahl der Anfragen.
+
+### Stationsstatus und Nachtbetrieb
+
+TankPuls meldet je Station `open` (offen), `closed` (geschlossen) oder `no_prices` (keine Preisinformation). Nur ein gültiger Preis einer offenen Station zählt. Eine Station ohne Preisinformation gilt nicht als bestätigte Schließung.
+
+Fehlt jeder nutzbare offene Preis, muss der bereinigte Feed mindestens eine Station enthalten. Keine darf offen sein und mindestens die Hälfte muss `closed` melden. Fünf geschlossene Stationen und eine ohne Preise genügen, drei und drei ebenfalls. Dann bleibt der Anbieter aktiv und der Sammler fragt im nächsten regulären Intervall wieder ab. Bei einer geschlossenen Station und fünf ohne Preise oder einer offenen Station ohne gültigen Preis neben fünf geschlossenen folgt `NO_OPEN_PRICES` mit Wartezeit und ggf. Reserveabruf.
 
 ## Werte im Tab Config
 
@@ -61,7 +74,7 @@ Der Import verwendet die TankPuls-ID. Er übernimmt nur geschlossene historische
 
 Die Mailadresse liegt ausschließlich in den Skripteigenschaften. Ein Alarm erfordert eine aktuell erreichbare Station und mindestens drei verwertbare Vergleichswerte aus höchstens vier vorigen Messungen dieser Station innerhalb von 75 Minuten. Der Abstand zum Median muss mindestens `alert_drop_ct` betragen. Bei ROZ 98 ist zusätzlich die eigene Sortimentsbestätigung erforderlich.
 
-Eine laufende Tiefpreisphase erzeugt eine Mail. Der Abstand muss für eine erneute Meldung unter die halbe Schwelle fallen oder ein neuer Tag beginnen. Es gilt eine zusätzliche Sperre von drei Stunden. Bei akutem Ereignis und Zeitvorschlag genügt eine gemeinsame Mail. Zeitvorschläge kommen höchstens einmal in sieben Tagen. Ein Mailfehler ändert keine Empfehlung. Zur Vermeidung doppelter Zustellung wird die Sendung vor dem Aufruf reserviert. Bei unklarem Versandstatus gibt es keinen blinden Wiederholungsversuch.
+Die Zeile „Stand“ in der Alarm-Mail zeigt den Messzeitpunkt in Berliner Ortszeit einschließlich Sommerzeit. Eine laufende Tiefpreisphase erzeugt eine Mail. Der Abstand muss für eine erneute Meldung unter die halbe Schwelle fallen oder ein neuer Tag beginnen. Es gilt eine zusätzliche Sperre von drei Stunden. Bei akutem Ereignis und Zeitvorschlag genügt eine gemeinsame Mail. Zeitvorschläge kommen höchstens einmal in sieben Tagen. Ein Mailfehler ändert keine Empfehlung. Zur Vermeidung doppelter Zustellung wird die Sendung vor dem Aufruf reserviert. Bei unklarem Versandstatus gibt es keinen blinden Wiederholungsversuch.
 
 ## KI-Tasks einrichten
 
@@ -96,6 +109,8 @@ Der Sammler kontrolliert die jüngsten 100 Zeilen. Entscheidend ist der Eingang 
 | Laufzeit | Unter *Ausführungen* Tagesverbrauch und längste Läufe mit [Google-Kontingenten](https://developers.google.com/apps-script/guides/services/quotas) abgleichen. |
 
 ## Fehler und Wechsel von 2.0
+
+- Bei `SAMMLER GESTOPPT` in Dashboard-Zeile 2 ist das Urteil darunter veraltet. Prüfe den angezeigten Code und korrigiere die betroffene Eingabe. Bei `STORAGE_JSON` das Stationsverzeichnis in `Control!A2` keinesfalls leeren. Die nächste erfolgreiche neue Messung ersetzt den Hinweis. Ein ausgefallener Trigger kann selbst keinen Hinweis schreiben.
 
 - `SET_LOCATION` oder `CONFIG_*` weisen auf fehlende bzw. inkonsistente Einstellungen hin. Eingaben im bestehenden Sheet prüfen. Bei `NEW_SHEET_REQUIRED` zuerst kontrollieren, ob ein altes Projekt verwendet wird.
 - `THIN` bedeutet zu wenige nutzbare Stationspreise. `LOW_COVERAGE` betrifft die Abrufe einschließlich Nacht, `LOW_PRICE_DENSITY` die nutzbaren Preise im Tankzeitraum. `STALE` betrifft den letzten erfolgreichen Abruf. Bei `HTTP_429` Wiederholsperre abwarten. Die manuelle Ausführung erzwingt keinen weiteren Preisabruf.

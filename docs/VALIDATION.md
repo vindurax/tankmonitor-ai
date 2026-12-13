@@ -1,4 +1,27 @@
-# Prüfbericht für 2.2.0
+# Prüfbericht für 2.3.0
+
+13. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
+
+**86 von 86 Offline-Tests bestanden.** Alle 70 bisherigen Testfälle und [16 neue Prüfungen](../tests/release-2.3.test.js) liefen durch. Ein bisheriger Test hat einen geänderten Erwartungswert für die Warteentscheidung. Die 45 Prüfungen aus `selfTest()` sind in der Suite enthalten und wurden zusätzlich direkt im gebündelten Script in einer Node-VM ausgeführt.
+
+| Gegenprobe | Vorher | Mit 2.3.0 |
+| --- | --- | --- |
+| `npm test` | 70/70 | 86/86, keine übersprungenen Tests |
+| `node docs/audit-2.2.0/repro.js` | A bis E offen, Exit 1 | A bis E behoben, Exit 0 |
+| Neue Tests gegen beide Stände | 14 Fehler, 2 bereits bestandene Kontrollfälle | 16/16 |
+| Nacht mit fünf geschlossenen Stationen und einer ohne Preise | Erste Morgenpreise um 09:45 Uhr | Erste Morgenpreise um 06:00 Uhr. Auch 3 zu 3 genügt. Bei 1 zu 5 oder offener Station ohne gültigen Preis bleibt es beim Fehler. |
+| Späte Termine | Sechs falsche Datumszuordnungen in 16 Stichproben | Alle 16 Ortszeiten stimmen. Ein um 21:45 Uhr erzeugter Sommerlauf für 22 Uhr geht mit einem vollständig beobachteten Folgetagsfenster in die Auswertung ein. |
+| Vier Profiltage und ausreichender Preisvorteil | `READY`, `ABWARTEN`, Fehlerwert 0 | `READY`, `OPTIONAL_TANKEN`, `NO_ERROR_ESTIMATE`, Fehlerwert null |
+| Fehler beim Laden von Konfiguration oder Kontext | Altes Dashboard-Urteil | Bereinigter Hinweis, unverändertes Stationsverzeichnis und normales Urteil nach erfolgreicher neuer Messung |
+| Alarm im Winter | UTC-Zeit im Mailtext | 10.12.2026 11:15 Uhr. Der Sommertest prüft zusätzlich 12:15 Uhr für dieselbe UTC-Uhrzeit. |
+
+**Historischer Rücktest.** Die gleiche Nullersetzung wie im Live-Pfad steckte im Berliner Vergleichsskript. Die synthetische Zwölf-Tage-Reihe liefert vier abgeschlossene Entscheidungen. Am ersten Nachmittag fehlen Vergleichsfehler. Die heutige Wahl kostet dort 3 ct/l mehr als die beste spätere Stunde. Beim nächsten Nachmittag liegt eine berechnete Null vor und Warten ist zulässig. Der mittlere Mehrpreis beträgt somit 3 / 4 = 0,75 ct/l, angezeigt als 0,8 ct/l. Der aktualisierte Test prüft zusätzlich die Fallzahl, fehlende Ergebnisse und den einzigen verbleibenden Wartefall. Die historischen Berliner Messdaten wurden nicht erneut abgerufen.
+
+**Kompatibilität.** Ein zusätzlicher Versuch außerhalb der Testsuite führte die beiden gebündelten Versionen nacheinander mit denselben simulierten Diensten aus. Generation 2, Kontext, ID-Verzeichnis, zwei Messungen, ein Import, zwei Prognosen und dieselbe Drive-Datei blieben erhalten. Die sechs Beispiele unterscheiden sich von 2.2.0 allein in der Modellversion sowie bei `thin.json` und `warmup.json` im Wert von `noise_ct` (jetzt null statt 0).
+
+**Grenzen.** Der Test der Task-Vorlage prüft den Wortlaut, die Reihenfolge und das Wortlimit. Ob die Clients die Recherche durchführen und deren Ergebnisse richtig einordnen, erfordert geplante Testläufe. Das [Abnahmeprotokoll](INSTALLATION.md#abnahme-im-google-konto) deckt Berechtigungen, reale Ausführungen und die tatsächliche Zustellung ab.
+
+## Historischer Prüfstand 2.2.0
 
 Stand 13. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
 

@@ -13,7 +13,7 @@ Die maschinenlesbaren Referenzen sind die [sechs Beispieldateien](../examples) u
 | `profile_since`, `profile_from` | Untergrenze nach dem letzten erkannten Profilbruch bzw. erster tatsächlich verwendeter Trainingstag. Jeweils ISO-Datum oder null. `profile_since` kann vor dem Sieben-Tage-Fenster liegen. |
 | `history_status` | null ohne Importauftrag. Sonst `remaining` für wartende und `skipped` für übersprungene Stationen, optional `last_error` als letzter Fehler des Auftrags. Null Restaufträge belegen keine vollständige Preisreihe. |
 | `settings` | Ziel- und Basissorte, Aufschlag in €/l, Mindestvorteil in ct/l, Tagesgrenzen, Endtermin, Uhrzeiten. |
-| `decision` | `action`, `reason`, gewählter Schlüssel `pick`, Vergleich `today` und `later`. `advantage_ct` ist heute minus später. Bei positivem Wert ist die spätere Option modelliert günstiger. `noise_ct` ist eine empirische Orientierungsgröße. |
+| `decision` | `action`, `reason`, gewählter Schlüssel `pick`, Vergleich `today` und `later`. `advantage_ct` ist heute minus später. Bei positivem Wert ist die spätere Option modelliert günstiger. `noise_ct` ist die empirische Fehlerschätzung in ct/l. Ab 2.3.0 bedeutet `noise_ct = null`, dass diese Schätzung fehlt. Eine berechnete `0` ist ein gültiger Wert. Leser dürfen null nicht durch 0 ersetzen. |
 | `station_plan.directory` | Lokale Referenz zu ID, Name, Adresse und `roz98` mit `confirmed`, `unknown` oder null bei Direktsorten. Nur bei aktiviertem Klassenexport enthält `distance_class` die Werte `lt_5_km` (unter 5 km), `ge_5_km` (ab 5 km) oder null bei fehlender Distanz. `s1` usw. gelten nur in dieser Revision. |
 | `current` und `unverified` unter `station_plan` | Momentaufnahme `observed_base_eur`, Zielwert `target_eur`, Abruf `observed_at`, gemeldete Preisänderung und Quellenbestätigung. Bei unbekannten Öffnungszeiten ist `not_after` null. `confirmed` betrifft das Sortiment. Eine offene Station mit ungeklärten Sonderzeiten kann unter `unverified` erscheinen. |
 | `station_plan.days_ahead[].options[]` | `key` D0A bis D6A für erste Wahl, B für andere Station, D0R für spätere Stunde. `window` enthält Start und Ende. `score_milli` liegt in Tausendstel €/l. `target_eur` ist die Modellschätzung für die Zielsorte, `typical_base_eur` die Spanne typischer Slotwerte. `close` ist das Ende des verfügbaren Öffnungsintervalls. `station_plan.slope_ct_day` ist der geschätzte Trend vor Dämpfung. |
@@ -35,6 +35,7 @@ Die maschinenlesbaren Referenzen sind die [sechs Beispieldateien](../examples) u
 | `OPTIONAL_TANKEN` | `NO_TODAY` | Nur eine spätere Option vorhanden. Ein Vergleich mit heute fehlt. |
 | `OPTIONAL_TANKEN` | `VERIFY_98` | Heutiges ROZ-98-Angebot ungeprüft. |
 | `OPTIONAL_TANKEN` | `LIMITED_EVIDENCE` | Eingeschränkte Qualität bei vorhandenem Fenster. |
+| `OPTIONAL_TANKEN` | `NO_ERROR_ESTIMATE` | Der positive Wartevorteil erreicht die Schwelle, aber die Fehlerschätzung fehlt. Trotz `READY` bleibt die heutige Option ausgewählt. |
 | `OPTIONAL_TANKEN` | `FUTURE_UNCONFIRMED` | Das spätere Angebot ist ungeprüft. |
 | `OPTIONAL_TANKEN` | `NO_COMPARISON` | Heute ist möglich, spätere Vergleichsstunde fehlt. |
 | `TANKEN` | `DEADLINE` | Der Endtermin liegt heute und es gibt eine zulässige Stunde. |

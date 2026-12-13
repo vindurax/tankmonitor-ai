@@ -160,7 +160,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const nowLive = a.observed && delivery - latest.ms <= TM.maxAge ? stations : [];
   const base = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible);
   const d = evaluation.horizon[0];
-  const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct || 0;
+  const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
     quality.flags.push('DECISION_ERROR_HIGH');
     if (quality.grade === 'READY') quality.grade = 'LIMITED';
@@ -364,8 +364,9 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
       const a = screenPrices_(rows, ctl.received || now);
       if (!a.length) fail_('NO_STATIONS');
       const open = a.filter(s => s.open && validPrice_(s.price)).length;
-      // A reported closure is evidence. Missing prices or rejected open prices aren't.
-      if (!open && !a.every(s => s.closed === true)) fail_('NO_OPEN_PRICES');
+      // A price-free response needs at least half explicit closures and no open station.
+      if (!open && (a.some(s => s.open) || 2 * a.filter(s => s.closed === true).length < a.length))
+        fail_('NO_OPEN_PRICES');
       if (report.total > a.length) errors.push(name + ':PARTIAL_FEED');
       delete ctl.fail[name];
       return {
@@ -649,7 +650,9 @@ function mean_(values) {
 // Tasks and user windows start after 05:00, outside the repeated / missing DST hour.
 function timeOn_(day,minute) {
   const guess = Date.parse(day+'T'+slotStr_(minute)+':00Z');
-  return guess+(minute-local_(guess).minute)*60000;
+  // The UTC guess may already be tomorrow in Berlin.
+  const l = local_(guess);
+  return guess+((dayNum_(day)-dayNum_(l.day))*1440+minute-l.minute)*60000;
 }
 
 function nextDelivery_(now,c) {
@@ -675,7 +678,7 @@ function sizeCheck_(s) {
 // ----- Config.gs -----
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.2.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
+  version: '2.3.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
   minute: 60000, step: 900000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',
@@ -840,6 +843,7 @@ function board_(ss,s) {
     NO_TODAY:'Heute kein erreichbares Fenster',VERIFY_98:'Angebot vor der Fahrt prüfen',
     LIMITED_EVIDENCE:'Datenbasis eingeschränkt',FUTURE_UNCONFIRMED:'Späteres Angebot ungeprüft',
     NO_COMPARISON:'Kein Vergleichsfenster',DEADLINE:'Letzter möglicher Tag',
+    NO_ERROR_ESTIMATE:'Fehlerschätzung fehlt noch',
     PRICE_ADVANTAGE:'Warten lohnt sich laut Modell',WITHIN_ERROR:'Vorteil innerhalb des Modellfehlers',
     WEAK_ANCHOR:'Preisniveau unsicher',NO_MATERIAL_GAIN:'Kein ausreichender Wartevorteil'
   };
@@ -880,7 +884,7 @@ function shortlist_(candidates) {
   return other ? [first, other] : [first];
 }
 
-function choose_(days, c, quality, noiseCt = 0) {
+function choose_(days, c, quality, noiseCt = null) {
   const choices = days.map(d => d.options[0] || null);
   const today = choices[0];
   const future = choices.slice(1).filter(Boolean);
@@ -899,6 +903,8 @@ function choose_(days, c, quality, noiseCt = 0) {
     else if (!later) {
       reason = c.lastDay === today.date ? 'DEADLINE' : 'NO_COMPARISON';
       if (reason === 'DEADLINE') action = 'TANKEN';
+    } else if (gain > 0 && gain >= c.wait_ct && noiseCt === null) {
+      reason = 'NO_ERROR_ESTIMATE';
     } else if (gain > 0 && gain >= c.wait_ct && gain > noiseCt && later.anchor_recent && today.anchor_recent) {
       reason = 'PRICE_ADVANTAGE';
       action = 'ABWARTEN';
@@ -1722,9 +1728,18 @@ function measure_(ss, p, c, ctl, started, stations) {
 
 function runCollector_(started) {
   const ss = sheet_(),
-    p = properties_(),
-    c = config_(ss),
+    p = properties_();
+  let c, ctl;
+  try {
+    c = config_(ss);
     ctl = context_(ss, c, p);
+  } catch (e) {
+    // Control may be unreadable. Never replace its station dictionary on startup failure.
+    ss.getSheetByName('Dashboard').getRange(2, 1, 1, 2).setValues([
+      ['SAMMLER GESTOPPT', code_(e) + ' · Urteil darunter ist veraltet']
+    ]);
+    throw e;
+  }
   const snaps = ss.getSheetByName('Snapshots');
   let row = latestRow_(snaps);
   if (row && row[10] !== c.generation) row = null;
@@ -1822,7 +1837,7 @@ function opportunity_(s, rows, now, ctl, c) {
     day,
     body: describe_(s, o) + '\n' + s.settings.base.toUpperCase() + ' beobachtet bei ' + fmtPrice_(o.observed_base_eur) +
       ', ' + fmtCt_(drop) + ' unter dem vorherigen Stundenmedian dieser Station.' +
-      '\nStand ' + s.last_fetch + '. Vor Abfahrt neu prüfen. Keine Preisgarantie.\n' + s.source
+      '\nStand ' + Utilities.formatDate(new Date(s.last_fetch), TM.tz, 'dd.MM.yyyy HH:mm') + ' Uhr. Vor Abfahrt neu prüfen. Keine Preisgarantie.\n' + s.source
   };
 }
 

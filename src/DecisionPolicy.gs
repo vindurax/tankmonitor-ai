@@ -12,7 +12,7 @@ function shortlist_(candidates) {
   return other ? [first, other] : [first];
 }
 
-function choose_(days, c, quality, noiseCt = 0) {
+function choose_(days, c, quality, noiseCt = null) {
   const choices = days.map(d => d.options[0] || null);
   const today = choices[0];
   const future = choices.slice(1).filter(Boolean);
@@ -31,6 +31,8 @@ function choose_(days, c, quality, noiseCt = 0) {
     else if (!later) {
       reason = c.lastDay === today.date ? 'DEADLINE' : 'NO_COMPARISON';
       if (reason === 'DEADLINE') action = 'TANKEN';
+    } else if (gain > 0 && gain >= c.wait_ct && noiseCt === null) {
+      reason = 'NO_ERROR_ESTIMATE';
     } else if (gain > 0 && gain >= c.wait_ct && gain > noiseCt && later.anchor_recent && today.anchor_recent) {
       reason = 'PRICE_ADVANTAGE';
       action = 'ABWARTEN';

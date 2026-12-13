@@ -2,7 +2,7 @@
 
 Read [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [the state contract](docs/STATE.md) and [ROADMAP.md](ROADMAP.md). Check the current files and test results before relying on a chat summary. For offline handover, provide this repository or at least the relevant modules, tests and expected fixtures. Never include private data.
 
-Also read [installation](docs/INSTALLATION.md), [validation](docs/VALIDATION.md), [data usage](DATA-NOTICE.md) and the [internal storage model](docs/DATENMODELL.md). [Task-Instruktionen.txt](Task-Instruktionen.txt) is a prompt for external AI clients, not developer instructions. [The 2.1.0 audit](docs/AUDIT-2.1.0.md) is a historical record. Keep it verbatim.
+Also read [installation](docs/INSTALLATION.md), [validation](docs/VALIDATION.md), [data usage](DATA-NOTICE.md) and the [internal storage model](docs/DATENMODELL.md). [Task-Instruktionen.txt](Task-Instruktionen.txt) is a prompt for external AI clients, not developer instructions. The [2.1.0 audit](docs/AUDIT-2.1.0.md) and [2.2.0 audit](docs/AUDIT-2.2.0.md) are historical records. Keep both and the [2.2.0 reproduction files](docs/audit-2.2.0) verbatim.
 
 ## Local workflow
 

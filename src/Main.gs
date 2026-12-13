@@ -132,9 +132,18 @@ function measure_(ss, p, c, ctl, started, stations) {
 
 function runCollector_(started) {
   const ss = sheet_(),
-    p = properties_(),
-    c = config_(ss),
+    p = properties_();
+  let c, ctl;
+  try {
+    c = config_(ss);
     ctl = context_(ss, c, p);
+  } catch (e) {
+    // Control may be unreadable. Never replace its station dictionary on startup failure.
+    ss.getSheetByName('Dashboard').getRange(2, 1, 1, 2).setValues([
+      ['SAMMLER GESTOPPT', code_(e) + ' · Urteil darunter ist veraltet']
+    ]);
+    throw e;
+  }
   const snaps = ss.getSheetByName('Snapshots');
   let row = latestRow_(snaps);
   if (row && row[10] !== c.generation) row = null;

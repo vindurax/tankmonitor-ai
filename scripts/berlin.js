@@ -72,7 +72,7 @@ function benchmark(matrix, dates) {
     shadowSince = shadow.since;
     if (split.train.length < 4) continue;
     const extended = past.filter(x => !since || x.day >= since);
-    const noise = g.diagnostic_(extended, c.area).mae_ct || 0;
+    const noise = g.diagnostic_(extended, c.area).mae_ct;
     for (const time of c.tasks) {
       const due = g.timeOn_(day, time),
         at = due - 900000;

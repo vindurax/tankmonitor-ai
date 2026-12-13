@@ -157,7 +157,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const nowLive = a.observed && delivery - latest.ms <= TM.maxAge ? stations : [];
   const base = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible);
   const d = evaluation.horizon[0];
-  const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct || 0;
+  const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
     quality.flags.push('DECISION_ERROR_HIGH');
     if (quality.grade === 'READY') quality.grade = 'LIMITED';

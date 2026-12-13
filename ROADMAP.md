@@ -1,6 +1,6 @@
 # Roadmap
 
-**Stand 13.12.2026 · 2.2.0 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
+**Stand 13.12.2026 · 2.3.0 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
 
 | Bereich | Aktueller Stand | Nächster Nachweis |
 | --- | --- | --- |
@@ -9,7 +9,14 @@
 | C · Adaptive Profile | Parallelbetrieb mit längerem Profil und konservativerem Neustart | Gemeinsame Tage mit tatsächlichen Abweichungen, Ausfällen und wechselnden Tagesformen |
 | D · Nutzbarkeit | Bestätigtes Sortiment, Ersatzfenster, Dashboard, Mail und Zeitvorschläge | Zwei geplante Ausführungen pro aktiviertem Client und Prüfung der ersten echten Gelegenheit |
 
-## Übergabe 2.2.0
+## Übergabe 2.3.0
+
+- **Grundlage und Regeln.** [Audit 2.2.0](docs/AUDIT-2.2.0.md) und [Änderungen](CHANGELOG.md). Bei fehlenden Preisen genügt die Hälfte explizit geschlossener Stationen, sofern keine offen ist. Die Fehlerschätzung kann fehlen. Eine gemessene Null bleibt gültig. KI-Tasks übernehmen die Prüfung von Regelbrüchen. Datenformat 1 und Schema 5 bleiben bestehen.
+- **Ausgeführt mit Node.js 24.24.0.** Vorher `npm test` mit 70/70 und `node docs/audit-2.2.0/repro.js` mit fünf offenen Befunden (Exit 1). Nach der Umsetzung `npm run build`, `npm run examples`, Vergleich der sechs JSON-Dateien, `node --test tests/release-2.3.test.js` mit 16/16, `npm test` mit 86/86 und derselbe Audit-Aufruf mit Exit 0. Der separate Aufruf von `selfTest()` im gebündelten Skript bestand 45 Prüfungen in der Node-VM. Der [Prüfbericht](docs/VALIDATION.md) erklärt die Korrektur des Rücktests und dessen geänderten Erwartungswert.
+- **Noch offen.** Audit-Fund F bleibt eine Entwurfsfrage. Ein letzter `THIN`-Abruf sperrt weiterhin den Plan für Folgetage. Vor einer Änderung die zulässige Herkunft und das Höchstalter der Preisanker festlegen. Wochenendprofil, Warteschwelle, Modell C, Importwiederholung, Bewertung später aufgelöster Stationsaliase, CI-Umbau und Refactoring bleiben außerhalb dieser Version.
+- **Nachweisgrenze.** Keine Veröffentlichung oder Bereitstellung im Google-Konto. Die Offline-Prüfung umfasst weder Live-Anbieter und deren Limits noch tatsächliche KI-Recherche, Triggerlaufzeiten oder Mailzustellung.
+
+## Historische Übergabe 2.2.0
 
 - Grundlage war das Archiv 2.1.0 mit 48 bestandenen Tests. [Änderungen](CHANGELOG.md) und [Audit](docs/AUDIT-2.1.0.md) sind getrennt dokumentiert. Die Abrufquote umfasst Schließungen, die Preisdichte nur das Tankfenster. Eine Änderung der Auswahl behält die Rohmessungen. Entfernungsklassen sind standardmäßig aus.
 - Ausgeführt mit Node.js 24.24.0 wurden `npm test` vor der Änderung, `npm run build`, `npm run examples`, `node --test tests/release-2.2.test.js`, `npm test` nach der Änderung und `git diff --check`. Die Auslieferung umfasst die sechs geprüften Beispiele und den synchronen Build. Ergebnis 70/70, dazu [simulierter Versionswechsel](docs/VALIDATION.md).
@@ -18,7 +25,7 @@
 
 ## Nächster Schritt
 
-Zuerst beim [Update von 2.1.0](docs/INSTALLATION.md#update-von-210) die aktive Generation, die nächste neue Revision, ein einzelnes Datum und die erste Wiederöffnung prüfen. Dann das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
+Beim [Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230) zuerst Generation und nächste neue Revision vergleichen. In einer isolierten Testinstallation eine ungültige Radiuseingabe und die Wiederherstellung der Dashboard-Zeile bei der nächsten Messung prüfen. Bei realen Schließungen den ersten Morgenabruf beobachten, bei der nächsten Alarm-Mail die Berliner Uhrzeit abgleichen und die aktualisierte Task-Vorlage je Client testen. Dann das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
 
 ## Anschließende Modellprüfung
 

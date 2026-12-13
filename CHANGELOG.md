@@ -1,5 +1,18 @@
 # Änderungen
 
+## 2.3.0 · 13.12.2026
+
+[Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230) · [Prüfstand](docs/VALIDATION.md) · [Historisches Audit](docs/AUDIT-2.2.0.md)
+
+- **Nachtbetrieb mit fehlenden Preisen.** Wenn keine Station offen ist und mindestens die Hälfte geschlossen meldet, lösen einzelne fehlende Preisangaben keine Wartezeit aus. Der Sammler kann die erste reguläre Messung nach Wiederöffnung nutzen.
+- **Späte Berliner Uhrzeiten.** Abendtermine bleiben auch bei einem Datumswechsel der UTC-Hilfsrechnung am vorgesehenen lokalen Tag. Dadurch können 22-Uhr-Prognosen im Sommer in die Bewertung eingehen.
+- **Warteentscheidung ohne Fehlerschätzung.** Bei ausreichendem positivem Preisvorteil und fehlendem Fehlerwert bleibt die heutige Wahl optional. Dashboard und State erklären den Grund. Auch der historische Rücktest unterscheidet fehlende Werte von gemessener Null.
+- **Regelbrüche im Markt.** Aktualisierte KI-Tasks prüfen Preisregeln und Abgaben. Bestehende private Beschreibungen müssen separat erneuert werden. Ohne KI lässt sich der Zeitraum per `deadline` begrenzen. Danach das Feld wieder leeren.
+- **Sichtbarer Sammlerstopp.** Bei fehlerhafter Konfiguration oder unlesbarem Kontext ersetzt ein bereinigter Fehlerhinweis das Dashboard-Urteil. Das Stationsverzeichnis bleibt unberührt.
+- **Alarmzeit.** Preisalarme nennen den Messzeitpunkt in Berliner Ortszeit. Die Zeitstempel im JSON bleiben in UTC.
+
+**Kompatibilität.** Schema 5 und Datenformat 1 bleiben erhalten. Der reine Versionswechsel startet keine neue Generation. Der State-Vertrag erhält ausschließlich den neuen Grund `NO_ERROR_ESTIMATE` zu `OPTIONAL_TANKEN` und den möglichen Wert `noise_ct = null`.
+
 ## 2.2.0 · 13.12.2026
 
 [Externes Audit zu 2.1.0 im Original](docs/AUDIT-2.1.0.md) · [Update im selben Sheet](docs/INSTALLATION.md#update-von-210) · [Prüfstand](docs/VALIDATION.md)
