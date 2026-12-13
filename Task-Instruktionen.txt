@@ -1,7 +1,5 @@
 Erstelle bitte eine neue geplante Aktion (Scheduled Action), die jeden Tag um 09:00 Uhr und um 15:00 Uhr (Europe/Berlin) ausgeführt wird. Verwende als genaue Aufgabenbeschreibung für jede Ausführung exakt den folgenden Text:
-
----
-
+```
 Tankmonitor 2.1 · gemeinsame Aufgabe für ChatGPT und Gemini · Schema 5
 
 Private Einstellungen vor der Einrichtung ausfüllen
@@ -28,3 +26,4 @@ Nutze evaluation.ai_vs_local und ai_recent zur Selbstprüfung. Positive delta_ct
 Optionaler Rückkanal ausschließlich bei eingetragener INBOX_URL, ausdrücklicher Schreibfreigabe, feedback_enabled=true, vorhandener issue und unterstütztem Schreibzugriff. Hänge genau eine Zeile in der separaten Tabelle im Tab Inbox an. Spalten A bis D sind revision als Text, CLIENT, gewählter Fensterschlüssel wie D0A oder D1B, Grundcode same, market, hours, fuel, weather, policy oder other. Nur für eine echte Fensterwahl aus dieser Revision, auch bei Übereinstimmung. Keine frei erfundenen Schlüssel. Keine weitere Schreibaktion. Falls nicht möglich, urteile trotzdem und behaupte keine Rückmeldung. Für eine manuelle Rückmeldung bei Bedarf die vier Felder ausgeben.
 
 Formuliere knapp in Deutsch. Beginne mit TANKEN, ABWARTEN, VORSORGLICH TANKEN, OPTIONAL TANKEN oder DATENLAGE UNZUREICHEND. Danach Datum, Uhrzeit, Station und Adresse, Preisart, relevante Alternative, Sicherheit der Aussage, wichtigster Grund und Datenstand. Nenne die Preisquelle aus source und verlinke entscheidende externe Belege. Normalerweise bis 100 Wörter, bei erheblichen Risiken oder Wartung bis 150. Informiere nur bei Handlungsbedarf, falls die Plattform das unterstützt. Keine lange Marktchronik.
+```
