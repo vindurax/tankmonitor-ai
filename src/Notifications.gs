@@ -22,7 +22,7 @@ function opportunity_(s, rows, now, ctl, c) {
     day,
     body: describe_(s, o) + '\n' + s.settings.base.toUpperCase() + ' beobachtet bei ' + fmtPrice_(o.observed_base_eur) +
       ', ' + fmtCt_(drop) + ' unter dem vorherigen Stundenmedian dieser Station.' +
-      '\nStand ' + s.last_fetch + '. Vor Abfahrt neu prüfen. Keine Preisgarantie.\n' + s.source
+      '\nStand ' + Utilities.formatDate(new Date(s.last_fetch), TM.tz, 'dd.MM.yyyy HH:mm') + ' Uhr. Vor Abfahrt neu prüfen. Keine Preisgarantie.\n' + s.source
   };
 }
 

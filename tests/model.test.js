@@ -307,7 +307,12 @@ test('replay CLI math runs offline with independent synthetic fixture', () => {
   const report = benchmark(data, dates);
   assert.equal(report.loss_if_only_afternoon.mean_ct, 3);
   assert.equal(report.paired_same_day_regret_ct['09:00'].primary, 0);
-  assert.equal(report.full_horizon.regret_ct, 0);
+  // Four settled issues. On day 5 there is no error estimate yet, so the
+  // afternoon pick costs 3 ct/l more. On day 6 a measured zero permits waiting.
+  assert.equal(report.full_horizon.n, 4);
+  assert.equal(report.full_horizon.missing, 0);
+  assert.deepEqual(report.mature_wait_deltas_ct, [-3]);
+  assert.equal(report.full_horizon.regret_ct, 0.8); // 3 / 4 = 0.75, rounded to 0.1 ct/l
 });
 test('calendar, territory, decimal input and explicit deadline validation', () => {
   const e = makeEnv(),

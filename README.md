@@ -2,7 +2,7 @@
 
 **Heute tanken oder warten?** Tankmonitor vergleicht erreichbare Stundenfenster bei Tankstellen in Deiner Umgebung. Er speichert die Entscheidung und prüft später an den tatsächlich abgerufenen Preisen, wie teuer die gewählte Stunde im Vergleich zu den Alternativen war.
 
-Google Apps Script V8 · Google Sheets · Deutschland · Version 2.2.0 · State-Schema 5 · [MIT](LICENSE)
+Google Apps Script V8 · Google Sheets · Deutschland · Version 2.3.0 · State-Schema 5 · [MIT](LICENSE)
 
 > **ABWARTEN** · Freitag, 11.12., 07:00–08:00 Uhr
 >
@@ -29,6 +29,8 @@ Dieses [synthetische Beispiel](examples/normal.json) verwendet E5 als Indikator.
 6. Optional nach erfolgreichem TankPuls-Abruf `startHistory` ausführen. Anschließend `enableCollector` starten, auch ohne Import. Prüfe nach 15–30 Minuten die nächste Messung und eine geänderte `revision`. Ein Trigger wacht alle fünf Minuten auf. Regulär erfolgt eine Preisabfrage je UTC-Viertelstunde.
 
 Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Freigabe oder eine Web-App. Die Anwendung funktioniert auch ohne KI. Die Kontodienste und den Empfang einer echten Mail prüfst Du einmalig mit dem [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto).
+
+**[Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230)** im bestehenden Projekt durchführen und die private Task-Beschreibung erneuern. Messreihe, Schema 5 und Datenformat 1 bleiben erhalten. Bei einer fehlenden Fehlerschätzung zeigt das Dashboard trotz rechnerischen Wartevorteils „Fehlerschätzung fehlt noch“.
 
 **Update von 2.1.0** im selben gebundenen Projekt durchführen. Die aktive Messreihe bleibt bei unverändertem Mittelpunkt, Radius und Kraftstoff erhalten. Die [Update-Anleitung](docs/INSTALLATION.md#update-von-210) beschreibt die Übernahme der Einstellungen, das Datumsformat und die Kontrolle des Exports. Der Wechsel von 2.0 mit Schema 4 erfordert weiterhin ein neues Sheet.
 
@@ -73,13 +75,15 @@ flowchart TD
   E --> A
 ```
 
-**A · Entscheidung.** Heute plus sechs Folgetage, standardmäßig 30 Minuten Vorlauf und 15 Minuten Schließpuffer. Abwarten setzt einen Vorteil von mindestens 2 ct/l und einen Abstand größer als die Fehlerschätzung voraus. Ein optionaler Endtermin begrenzt die Auswahl.
+**A · Entscheidung.** Heute plus sechs Folgetage, standardmäßig 30 Minuten Vorlauf und 15 Minuten Schließpuffer. Abwarten setzt eine vorhandene Fehlerschätzung voraus. Der Vorteil muss die eingestellte Schwelle erreichen (standardmäßig 2 ct/l) und größer als die Fehlerschätzung sein. Ein optionaler Endtermin begrenzt die Auswahl.
 
 **B · Überprüfung.** Zu jeder geplanten Zustellung zählt die letzte rechtzeitig erstellte Modellentscheidung. Spätere Messungen bewerten die Auswahl gegenüber einem Kauf heute, der Vortagsregel und dem rückblickend besten beobachtbaren Fenster. Fehlende Ergebnisse werden gezählt.
 
 **C · Parallelvergleich.** Das Basismodell arbeitet mit sieben Tagen. Die Variante nutzt bis zu 28 Tage für Tagesformen und prüft länger anhaltende Strukturänderungen. Sie kann weder das lokale Urteil ändern noch selbst in den Produktivbetrieb wechseln.
 
 **D · Nutzbarkeit.** Die Ausgabe trennt Messung, Prognose, Sortiment und Öffnung. Soweit vorhanden enthält sie eine zweite Station und ein zeitversetztes Ersatzfenster. Eine KI kann externe Erkenntnisse einbeziehen und eine abweichende Wahl begründen.
+
+**Regelbrüche im Markt.** Das lokale Urteil und die Vorschläge für Taskzeiten kennen bevorstehende Änderungen von Preisregeln, Steuern oder Rabatten nicht. Die aktualisierten KI-Tasks prüfen solche Änderungen bei jedem Lauf. Ohne KI kannst Du die Auswahl mit `deadline` auf Fenster vor dem Wechsel begrenzen. Leere `deadline` danach wieder, sonst blockiert der abgelaufene Termin weitere Vorschläge.
 
 ## Entwicklung und Nachweise
 
@@ -89,7 +93,7 @@ flowchart TD
 | [Architektur](ARCHITECTURE.md) | Modell, Zeitgrenzen, Speicherung, Fehlerpfade |
 | [Datenvertrag](docs/STATE.md) | JSON, Einheiten, Qualitätsflags, KI-Rückmeldungen |
 | [Internes Datenmodell](docs/DATENMODELL.md) | Tabellen, Preisvektoren, Control, Forecasts und Generation |
-| [Änderungen](CHANGELOG.md) und [Audit 2.1.0](docs/AUDIT-2.1.0.md) | Versionswechsel und ursprüngliche Befunde |
+| [Änderungen](CHANGELOG.md) und Audits [2.1.0](docs/AUDIT-2.1.0.md), [2.2.0](docs/AUDIT-2.2.0.md) | Versionswechsel und ursprüngliche Befunde |
 | [Prüfbericht](docs/VALIDATION.md) | Gegenproben, Lasttest, Grenzen des historischen Vergleichs |
 | [Arbeitsregeln](AGENTS.md) und [Roadmap](ROADMAP.md) | Einstieg in den Code, nächste überprüfbare Schritte |
 | [Datennutzung](DATA-NOTICE.md) | Quellen, Zweckbindung und private Daten |

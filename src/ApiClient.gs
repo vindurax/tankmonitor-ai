@@ -112,8 +112,9 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
       const a = screenPrices_(rows, ctl.received || now);
       if (!a.length) fail_('NO_STATIONS');
       const open = a.filter(s => s.open && validPrice_(s.price)).length;
-      // A reported closure is evidence. Missing prices or rejected open prices aren't.
-      if (!open && !a.every(s => s.closed === true)) fail_('NO_OPEN_PRICES');
+      // A price-free response needs at least half explicit closures and no open station.
+      if (!open && (a.some(s => s.open) || 2 * a.filter(s => s.closed === true).length < a.length))
+        fail_('NO_OPEN_PRICES');
       if (report.total > a.length) errors.push(name + ':PARTIAL_FEED');
       delete ctl.fail[name];
       return {

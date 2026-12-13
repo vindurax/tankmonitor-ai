@@ -1,6 +1,6 @@
 {
   "schema": 5,
-  "model": "2.2.0",
+  "model": "2.3.0",
   "revision": "1-1796910300000",
   "asof": "2026-12-10T13:45:00.000Z",
   "delivery": "2026-12-10T14:00:00.000Z",
@@ -48,7 +48,7 @@
     "today": null,
     "later": null,
     "advantage_ct": null,
-    "noise_ct": 0
+    "noise_ct": null
   },
   "station_plan": {
     "directory": {

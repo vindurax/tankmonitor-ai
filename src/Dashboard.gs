@@ -50,6 +50,7 @@ function board_(ss,s) {
     NO_TODAY:'Heute kein erreichbares Fenster',VERIFY_98:'Angebot vor der Fahrt prüfen',
     LIMITED_EVIDENCE:'Datenbasis eingeschränkt',FUTURE_UNCONFIRMED:'Späteres Angebot ungeprüft',
     NO_COMPARISON:'Kein Vergleichsfenster',DEADLINE:'Letzter möglicher Tag',
+    NO_ERROR_ESTIMATE:'Fehlerschätzung fehlt noch',
     PRICE_ADVANTAGE:'Warten lohnt sich laut Modell',WITHIN_ERROR:'Vorteil innerhalb des Modellfehlers',
     WEAK_ANCHOR:'Preisniveau unsicher',NO_MATERIAL_GAIN:'Kein ausreichender Wartevorteil'
   };

@@ -1,4 +1,4 @@
-# Internes Datenmodell · 2.2.0
+# Internes Datenmodell · 2.3.0
 
 Diese Referenz beschreibt die private Arbeitsmappe. Für die Weitergabe an einen KI-Task gilt der [State-Vertrag](STATE.md). Die Spaltenreihenfolge steht in `HEAD` in [Config.gs](../src/Config.gs). Header stehen in Zeile 1, Daten ab Zeile 2. Ausnahmen sind State und Dashboard. Systemzeilen weder sortieren noch manuell löschen.
 
@@ -9,7 +9,7 @@ Zeitpunkte in den Tabellen sind Unix-Millisekunden. `day` ist ein lokales ISO-Da
 | Tab | Spalten in Speicherreihenfolge | Bedeutung |
 | --- | --- | --- |
 | Config | A–C `key`, `value`, `meaning` | [Einstellungen](INSTALLATION.md#werte-im-tab-config). Deadline, Taskzeiten und Sondertage als Text. Ein bereits typisiertes Einzeldatum wird in Berliner Ortszeit gelesen. |
-| Snapshots | A–F `bucket_utc`, `received_ms`, `day`, `slot_min`, `provider`, `status` | UTC-Index = abgerundete Eingangszeit / 900000, Eingangszeit, lokaler Tag und Slot. Anbieter leer bei Ausfall. Status `OK` ab drei nutzbaren Preisen, sonst bei erfolgreichem Abruf `THIN`, bei Fehler erster Fehlercode oder `NO_PROVIDER`. |
+| Snapshots | A–F `bucket_utc`, `received_ms`, `day`, `slot_min`, `provider`, `status` | UTC-Index = abgerundete Eingangszeit / 900000, Eingangszeit, lokaler Tag und Slot. Anbieter leer bei Ausfall. Status `OK` ab drei nutzbaren Preisen, sonst bei erfolgreichem Abruf `THIN`, bei Ausfall der erste Eintrag aus `errors` im Format `anbieter:CODE` (z. B. `tankpuls:HTTP_503`), bei leerer Fehlerliste `NO_PROVIDER`. Liefert die Reserve Daten, gilt ihr Messstatus und der vorherige Fehler bleibt in `provider.errors` sichtbar. |
 | Snapshots | G–K `reported`, `usable`, `p10_milli`, `prices_json`, `generation` | Zahl übernommener Stationen nach Bereinigung und Begrenzung auf 80, offene Stationen mit gültigem Preis, 10. Perzentil oder leer, Preisvektor, Generation. Ab 2.2 vor den aktuellen Auswertungsfiltern. |
 | Stations | A–F `id`, `name`, `address`, `received_ms`, `hours_checked_ms`, `metadata_json` | Aktueller Stationsbestand der aktiven Generation. Letzte Meldung und letzte bekannte Öffnungszeiten. Die Programmlogik liest das JSON und prüft die ID gegen A. |
 | History | A–D `import_ms`, `generation`, `id`, `intervals_json` | Pro Station sortierte Tripel `[von_ms,bis_ms,preis]`, Beginn inklusive, Ende exklusiv. Nur vor dem ersten lokalen Messtag und frühestens ab Import für die Modellbildung nutzbar. |
