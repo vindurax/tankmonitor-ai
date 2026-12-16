@@ -30,10 +30,10 @@ Der Sammler ordnet jede Messung nach absoluter UTC-Viertelstunde ein. Die zweite
 ```mermaid
 flowchart TD
   L["Sperre und Konfiguration"] --> B{"Messung dieses Intervalls vorhanden?"}
-  B -->|Nein| H["Quelle mit begrenzter Wartezeit"]
+  B -->|Nein oder TK_SPACING fällig| H["Quelle mit begrenzter Wartezeit"]
   H --> S["Stammdaten und ID-Verzeichnis sichern"]
   S --> J["Snapshot schreiben und flush"]
-  B -->|Ja| R{"Veröffentlichung offen?"}
+  B -->|Ja, kein Preisabruf offen| R{"Veröffentlichung offen?"}
   R -->|Nein| I["Import, Metadaten oder Rückmeldungen"]
   R -->|Ja| P["Fehlende Ausgabe nachholen"]
   J --> P
@@ -45,7 +45,7 @@ flowchart TD
 
 Ein [Script Lock](https://developers.google.com/apps-script/reference/lock/lock) verhindert konkurrierende Arbeit im selben Projekt. Vor Freigabe werden ausstehende Tabellenänderungen abgeschlossen. Die Zuordnung von Stations-ID zu kompaktem Index steht in `Control.keys`. Das Verzeichnis wird vor dem Snapshot geschrieben. Die Preisspalte enthält wechselnde Index-Preis-Paare. Über 480 Einträgen können einzelne IDs direkt als Strings erscheinen. Die Kombination aus Generation und Antwortzeit ergibt eine Revision.
 
-Die zuletzt geschriebene Messzeile und die Marker `sheetRev` und `driveRev` zeigen, welcher Schritt fehlt. Ein Fehler nach dem Snapshot wird im selben Intervall ohne neuen Preisabruf repariert. Bei neuer Viertelstunde hat die neuere Messung Vorrang. Wiederholte Drive-Schreibvorgänge verwenden dieselbe ID und denselben Inhalt. Ein fehlerhafter oder zu großer State wird vor der ersten Ausgabe abgewiesen. Zwischen den Google-Diensten existiert keine verteilte Transaktion. Ein Abbruch vor dem ersten dauerhaften Snapshot kann einen erneuten Abruf erfordern. Ein Abbruch direkt zwischen Dateianlage und Speicherung der Drive-ID kann eine verwaiste Datei hinterlassen. Die Mailreservierung bevorzugt Schutz vor Duplikaten gegenüber garantierter Zustellung.
+Die zuletzt geschriebene Versuchszeile und die Marker `sheetRev` und `driveRev` zeigen, welcher Schritt fehlt. Ein Fehler nach dem Snapshot wird im selben Intervall ohne neuen Preisabruf repariert. Bei neuer Viertelstunde hat die neuere Messung Vorrang. Wiederholte Drive-Schreibvorgänge verwenden dieselbe ID und denselben Inhalt. Ein fehlerhafter oder zu großer State wird vor der ersten Ausgabe abgewiesen. Zwischen den Google-Diensten existiert keine verteilte Transaktion. Ein Abbruch vor dem ersten dauerhaften Snapshot kann einen erneuten Abruf erfordern. Ein Abbruch direkt zwischen Dateianlage und Speicherung der Drive-ID kann eine verwaiste Datei hinterlassen. Die Mailreservierung bevorzugt Schutz vor Duplikaten gegenüber garantierter Zustellung.
 
 Die private Signatur und ihre Generation stehen in `TM_CONTEXT`. Die Signatur verwendet `TM.dataFormat`, Mittelpunkt, Radius und Zielsorte. Die Struktur von 2.1.0 wird einmalig bei übereinstimmender Datenbasis umgeschrieben. Kalender, Bestätigungen, Ausschlüsse, Tankzeiten und Programmversion lösen keinen Wechsel aus. Die [Speicherreferenz](docs/DATENMODELL.md) dokumentiert Spalten, Indizes und Wiederanlaufmarker. Alte Populationen fließen weder in Abdeckung noch Preisstatistik, Bewertung, Import oder Stationsverzeichnis der aktuellen Generation ein. Nach 28 × 24 Stunden werden alte Messungen, Prognosen und akzeptierte Rückmeldungen beim nächsten Messlauf entfernt. Importierte Intervalle werden zusätzlich an der Untergrenze gekürzt. Tagesauswertungen werden einmal pro lokalem Tag erneuert. Systemtabellen dürfen nicht manuell umsortiert werden. Google-Versionshistorie, Inbox, KI-Verlauf und versandte E-Mails unterliegen eigenen Aufbewahrungsregeln.
 
@@ -61,6 +61,16 @@ Unbekannte Statuswerte und ungültige Zeilen werden übersprungen. Doppelte Stat
 
 Ein unlesbarer Tankerkönig-Sonderzeiteneintrag sperrt die Planung dieser Station. Reguläre TankPuls-Zeiten ersetzen diese Sonderauskunft nicht. Ein neuer Detailversuch ist trotz frischer Standardzeiten nach 24 Stunden möglich, sofern direkter Zugriff freigegeben ist, die Station kürzlich gesehen wurde und die Wartezeiten eingehalten sind. Bis zur Klärung bleibt die Unsicherheit sichtbar.
 
+## Kurzer Ausfall und Wiederholung ab 2.3.1
+
+Der Sammler prüft den Abstand zu Tankerkönig direkt vor der Listenanfrage. Ein Detailabruf unterbleibt in den letzten fünf Minuten einer UTC-Viertelstunde. Mindestabstand, Zustimmung, Schlüssel und echte Sperrzeiten bleiben maßgeblich. Eine lokale Zeitgrenze (`TK_SPACING` oder `HTTP_BUDGET`) erhöht keinen Anbieterfehlerzähler. Während einer Anbietersperre weist `BACKOFF_` vor dem gespeicherten Grund auf den ausgelassenen Aufruf hin.
+
+Bleibt die Messung wegen `tankerkoenig:TK_SPACING` ohne Anbieter, markiert ihr Status den offenen Versuch. Der nächste geeignete Lauf im selben Intervall versucht ausschließlich die ausgelassene Liste vor Hintergrundarbeiten erneut. Der Sammler behält den Fehlversuch und schreibt eine weitere Zeile mit der tatsächlichen Eingangszeit. Pro Viertelstunde zählt weiterhin höchstens ein erfolgreicher Abruf. Bei einem Überlauf zählt die Antwort im neuen Intervall. Ein Fehler der Veröffentlichung nach erfolgreicher Messung löst weiterhin nur deren Wiederherstellung aus.
+
+Bei `NO_FEED` prüft das Modell den jüngsten erfolgreichen Live-Abruf der aktiven Generation. Nur ein nach aktuellen Ausschlüssen weiterhin ausreichendes `OK` kommt infrage. Mindestens drei offene Stationsdatensätze müssen mit ID, Messzeit und Preis zum Vektor passen. Eine neuere dünne oder geschlossene Meldung sperrt jeden Rückgriff. Die Daten müssen bei Berechnung und geplanter Zustellung jünger als 45 Minuten sein. Bei getrennter Quellenhistorie bestimmt die Quelle der Messung Profil und Preisanker. Ein echter Einbruch bei der alten Messung sperrt die Planung weiterhin. Für eine fehlende Antwort gibt es keine neue Stationszahl.
+
+Die Planung verwendet die aktuelle Uhrzeit und prüft Öffnungszeiten, Vorlauf und alle übrigen Sperren erneut. Höchstens `LIMITED`, keine Sofortangebote, kein Preisalarm und keine modellgestützte Warteempfehlung. Die Fehlerzeile bleibt ohne Preise. Der Messzeitpunkt bleibt in `Forecasts.received`, `last_fetch` und der Altersprüfung des Rückkanals erhalten. Die Revision identifiziert weiterhin den konkreten Lauf.
+
 ## Abdeckung und Freigabe
 
 Beide Quoten verwenden das laufende und die 95 vorherigen UTC-Viertelstundenintervalle. Die Messung muss vor dem Auswertungszeitpunkt vorliegen. Pro Intervall zählt höchstens ein Treffer. Importe zählen für keine Quote. Die Schwellen verwenden die ungerundeten Werte.
@@ -70,7 +80,7 @@ Beide Quoten verwenden das laufende und die 95 vorherigen UTC-Viertelstundeninte
 | `coverage24_pct` | Erfolgreiche Anbieterabrufe, auch `THIN` und gemeldete Schließungen | Alle 96 Intervalle einschließlich Nacht und ausgefallener Aufrufe |
 | `price_coverage24_pct` | Intervalle mit mindestens drei nutzbaren Preisen nach aktuellen Ausschlüssen | Alle Intervalle innerhalb von `[tank_from, tank_to)` im selben Zeitraum, normalerweise 60 bei 07–22 Uhr. Bei Zeitumstellung gilt die tatsächliche Überschneidung in Berlin. |
 
-Die niedrigere Quote entscheidet. Ab 85 % ist `READY` möglich. Von 80 % bis unter 85 % gilt höchstens `LIMITED` ohne `ABWARTEN`. Unter 80 % gibt es keine Prognose, außer wenn tatsächlich rekonstruierte Tage im aktiven Training vorkommen. Dann bleibt das Ergebnis höchstens `LIMITED`. Ein aktivierter Import allein genügt nicht. Fehlende aktuelle Preise, weniger als drei nutzbare Preise im letzten Abruf, fehlende Profiltage und die übrigen Sperrgründe gelten weiterhin. Eine geschlossene Nacht erhöht also die Abrufquote, während der Schließung entsteht kein Kaufangebot.
+Die niedrigere Quote entscheidet. Ab 85 % ist `READY` möglich. Von 80 % bis unter 85 % gilt höchstens `LIMITED` ohne `ABWARTEN`. Unter 80 % gibt es keine Prognose, außer wenn tatsächlich rekonstruierte Tage im aktiven Training vorkommen. Dann bleibt das Ergebnis höchstens `LIMITED`. Ein aktivierter Import allein genügt nicht. Fehlende aktuelle Preise, weniger als drei nutzbare Preise im letzten erfolgreichen Abruf, fehlende Profiltage und die übrigen Sperrgründe gelten weiterhin. Eine geschlossene Nacht erhöht also die Abrufquote, während der Schließung entsteht kein Kaufangebot.
 
 Beispiel mit 96 erfolgreichen Abrufen, davon 28 nachts mit weniger als drei Preisen, und 60 voll belegten Tankintervallen ergibt zweimal 100 %. Fehlen hingegen 20 Nachtabrufe, bleiben 76/96 = 79,17 % Abrufabdeckung bei 100 % Preisdichte. Ohne Import reicht das für keine Prognose.
 

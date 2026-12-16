@@ -1,14 +1,14 @@
 # State-Schema 5
 
-Die maschinenlesbaren Referenzen sind die [sechs Beispieldateien](../examples) und die [Vertragsprüfungen](../tests/contract.test.js). Seit 2.2.0 gilt Schema 5 mit geänderter Abrufquote, zusätzlicher Preisdichte und ohne `distance_m`. Eigene Leser müssen fehlende Entfernungen akzeptieren. Ein kompletter State passt in eine Zelle. `null` bedeutet fehlende Information. Alle Basispreise sind Literpreise. Zeitstempel sind UTC, Kalendertage und Nutzungsfenster folgen Europe/Berlin.
+Die maschinenlesbaren Referenzen sind die [sieben Beispieldateien](../examples) und die [Vertragsprüfungen](../tests/contract.test.js). Seit 2.2.0 gilt Schema 5 mit geänderter Abrufquote, zusätzlicher Preisdichte und ohne `distance_m`. Eigene Leser müssen fehlende Entfernungen akzeptieren. Ein kompletter State passt in eine Zelle. `null` bedeutet fehlende Information. Alle Basispreise sind Literpreise. Zeitstempel sind UTC, Kalendertage und Nutzungsfenster folgen Europe/Berlin.
 
 | Feld | Interpretation |
 | --- | --- |
 | `schema`, `model`, `revision` | Vertrag, Implementierung, Generation plus Eingangszeit. Die Revision identifiziert genau den gelesenen Vorschlag. |
 | `asof`, `delivery` | Berechnungsstand und für den Vorlauf angenommener Bezugspunkt. Eine verspätete Zustellung erfordert eine erneute Vorlaufprüfung. |
-| `last_fetch`, `last_ok`, `valid_until` | Letzter erfolgreicher Anbieterabruf einschließlich gemeldeter Schließungen, letzte Messung mit mindestens drei verwendbaren Preisen und Aktualitätsgrenze. Ein fehlgeschlagener aktueller Abruf kann einen früheren Zeitstempel stehen lassen. Daher zusätzlich `provider.active` kontrollieren. |
+| `last_fetch`, `last_ok`, `valid_until` | Letzter erfolgreicher Anbieterabruf einschließlich gemeldeter Schließungen, letzte Messung mit mindestens drei verwendbaren Preisen und Aktualitätsgrenze. Ein fehlgeschlagener aktueller Abruf kann einen früheren Zeitstempel stehen lassen. Daher zusätzlich `provider.active` und ggf. `provider.observation` kontrollieren. |
 | `provider` | `active` ist `tankpuls`, `tankerkoenig` oder null. `errors` enthält bereinigte Fehler oder Hinweise wie `tankpuls:PARTIAL_FEED` bei verwertbaren Restdaten. `backoff` nennt Zeitpunkte je Gruppe. `tk_ready` bedeutet Zustimmung und Schlüssel, keine garantierte Verfügbarkeit. |
-| `source` | Quellenhinweis mit MTS-K, Tankerkönig und ggf. TankPuls. Berücksichtigt die verwendete Messreihe. Für die aktuelle Antwort gilt `provider.active`. Bei der Wiedergabe beibehalten. |
+| `source` | Quellenhinweis mit MTS-K, Tankerkönig und ggf. TankPuls. Berücksichtigt die verwendete Messreihe. Für die aktuelle Antwort gilt `provider.active`. Bei Rückgriff nennt `provider.observation.source` die tatsächlich verwendete Quelle. Bei der Wiedergabe beibehalten. |
 | `special_dates` | Lokale Feiertage, 24. und 31. Dezember sowie zusätzliche Sondertage innerhalb der sieben Tage ab Zustellung. Stationsspezifische Ausnahmen werden gesondert geprüft. |
 | `profile_since`, `profile_from` | Untergrenze nach dem letzten erkannten Profilbruch bzw. erster tatsächlich verwendeter Trainingstag. Jeweils ISO-Datum oder null. `profile_since` kann vor dem Sieben-Tage-Fenster liegen. |
 | `history_status` | null ohne Importauftrag. Sonst `remaining` für wartende und `skipped` für übersprungene Stationen, optional `last_error` als letzter Fehler des Auftrags. Null Restaufträge belegen keine vollständige Preisreihe. |
@@ -23,6 +23,12 @@ Die maschinenlesbaren Referenzen sind die [sechs Beispieldateien](../examples) u
 | `quality` | `READY`, `LIMITED` oder `INSUFFICIENT` in `grade`, Gründe in `flags` und Zahl der Profiltage in `days`. `coverage24_pct` misst erfolgreiche Abrufe einschließlich Nacht. `price_coverage24_pct` misst dreifach belegte Slots im Tankzeitraum. Beide Prozentangaben sind gerundet. Für die [Freigabe](../ARCHITECTURE.md#abdeckung-und-freigabe) gilt die niedrigere ungerundete Quote. |
 | `issue`, `feedback_enabled` | Zugeordneter Tasktermin oder null sowie technisch konfigurierter Rückkanal. Kein Nachweis einer erfolgreichen Zustellung oder eines Schreibrechts. |
 | `schedule_advice` | Zeitvorschläge mit betrachteten Tagen, Tagen mit materiellem Vorteil und mittlerer zusätzlicher Gelegenheit in ct/l. |
+
+## Eingeschränkte Prognose mit letzter Messung
+
+Seit 2.3.1 kann `provider.active = null` bei `NO_FEED` mit [einem eingeschränkten Plan](../examples/last_observation.json) zusammenfallen. Verwende ihn nur bei `LAST_OBSERVATION`, `quality.grade = LIMITED` und vollständigem `provider.observation`. Das optionale Objekt nennt `source` (tankpuls oder tankerkoenig), `at` (UTC, identisch mit `last_fetch` und `last_ok`) und `age_seconds` (abgerundete Sekunden bei `asof`). Bei Zustellung das Alter aus `at` neu bestimmen. Nur unter 45 Minuten und vor `valid_until` zulässig. Ausfall und Datenbasis kenntlich machen. Bei `INSUFFICIENT` kann das Objekt allein zur Diagnose vorhanden sein.
+
+`stats.open` und `stats.p10_base_eur` beziehen sich dann auf die ursprüngliche Messung nach aktuellen Filtern. `current` und `unverified` bleiben leer. `PRIOR_COUNT_DROP` sperrt den Plan, wenn die zugrunde liegende Messung selbst einen Einbruch aufwies. Ohne verwendbare Messung gilt [Ausfall ohne Plan](../examples/outage.json). In `provider.errors` kennzeichnet `BACKOFF_` einen früheren Fehler als aktuellen Sperrgrund. `tankerkoenig:TK_SPACING` ist eine lokale Wartezeit.
 
 ## Entscheidungswerte
 
@@ -51,7 +57,7 @@ Die maschinenlesbaren Referenzen sind die [sechs Beispieldateien](../examples) u
 | `WARMUP`, `LOW_COVERAGE`, `RECONSTRUCTED` | Profiltage, Live-Abdeckung oder Herkunft prüfen. Ein rekonstruierter Verlauf erlaubt nur eine eingeschränkte Einordnung. |
 | `LOW_PRICE_DENSITY` | Unter 85 % der Viertelstunden im Tankzeitraum haben mindestens drei verwendbare Preise. |
 | `TANKPULS_KEY_INVALID` | Der Antwortheader meldet ungültige Zugangsdaten. Schlüssel prüfen. Eine verwertbare Antwort kann trotzdem vorliegen. |
-| `NO_FEED`, `STALE`, `THIN` | Aktueller Ausfall, Alter oder geringe Stationszahl. Kein belastbarer Stationsplan. |
+| `NO_FEED`, `STALE`, `THIN` | Aktueller Ausfall, Altersgrenze oder geringe Stationszahl. Für NO_FEED gilt ausschließlich die unten beschriebene Ausnahme. |
 | `PROFILE_RESET`, `PROFILE_UNSTABLE` | Strukturbruch oder instabiles Tagesprofil. |
 | `SOURCE_MISMATCH`, `SOURCE_SEPARATED` | Abweichende Quellen. Zunächst Sperre, danach getrennte Reihen. |
 | `STATION_COUNT_DROP`, `FEED_STATIC`, `PRICE_ANOMALIES` | Ungewöhnliche Menge, gleichförmige Preisvektoren oder ausgeschlossene Preise. |

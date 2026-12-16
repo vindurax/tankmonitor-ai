@@ -60,6 +60,10 @@ function examples() {
     outage: run([...past, failure], [], c, {
       errors: ['tankpuls:HTTP_503']
     }),
+    last_observation: run([...past, failure], live.map(s => ({
+      ...s, seen:past.at(-1).ms, price:past.at(-1).prices[s.id],
+      hours_checked:past.at(-1).ms, seen_ts:null, price_ts:null
+    })), c, {errors:['tankpuls:HTTP_503']}),
     thin: run([{
       ...last,
       open: 2,

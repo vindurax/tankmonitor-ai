@@ -1,6 +1,6 @@
 # Roadmap
 
-**Stand 13.12.2026 · 2.3.0 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
+**Stand 16.12.2026 · 2.3.1 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
 
 | Bereich | Aktueller Stand | Nächster Nachweis |
 | --- | --- | --- |
@@ -8,6 +8,12 @@
 | B · Validierung | Zeitgerechte Protokolle, sieben Horizonte, heutiger Kauf und Vortagsregel | Getrennte Berichte nach Aufgabenzeit und Horizont über neue Zeiträume |
 | C · Adaptive Profile | Parallelbetrieb mit längerem Profil und konservativerem Neustart | Gemeinsame Tage mit tatsächlichen Abweichungen, Ausfällen und wechselnden Tagesformen |
 | D · Nutzbarkeit | Bestätigtes Sortiment, Ersatzfenster, Dashboard, Mail und Zeitvorschläge | Zwei geplante Ausführungen pro aktiviertem Client und Prüfung der ersten echten Gelegenheit |
+
+## Übergabe 2.3.1
+
+- Annahmen und Kompatibilität stehen im [Änderungsprotokoll](CHANGELOG.md). Die Freigabe greift ausschließlich bei einer fehlenden Antwort. Die offene THIN-Frage aus dem Audit bleibt separat.
+- Mit Node.js 24.24.0 ausgeführt: `npm test` vor und nach der Änderung, `npm run build`, `npm run examples`, `node --test tests/release-2.3.1.test.js`, `node docs/audit-2.2.0/repro.js`, Vergleich beider Browser-Builds in simulierten Diensten und erneute Prüfung im entpackten Release. [Prüfbericht](docs/VALIDATION.md).
+- Nächste Prüfung nach dem manuellen Update im Konto: aktive Generation, Modellversion und identische Revision in State und Drive kontrollieren. Bei einer Lücke die tatsächlichen Zeitabstände, Fehlercodes, Alter und nächste erfolgreiche Messung vergleichen. Für beide Clients die aktualisierte Task-Vorlage prüfen. Offen bleiben Auslöser externer Ablehnungen, realer Triggertakt, Durchsatz der Detailabfragen und Zustellung.
 
 ## Übergabe 2.3.0
 
@@ -23,9 +29,19 @@
 - Offen sind der reale Datumsimport im Sheet, die erste Messung nach Wiederöffnung, Freigaben, Zustellung und die Laufzeiten bei voller Historie. Kein Deployment, keine Ausführung von `npm run berlin` für dieses Release.
 - Eine eigene Wochenendform im Basismodell und eine andere Warteentscheidung erst mit unabhängigen Beobachtungen prüfen. Insbesondere das Minimum vieler späterer Kandidaten gegen die tatsächlich erzielten Preise auswerten. Bis dahin bleiben sieben Tage und die voreingestellten 2 ct/l bestehen. Laufzeitoptimierung folgt auf Messungen. Für spätere Wartung bleiben Wiederholversuche bei temporären Importfehlern und die SHA-Fixierung der CI-Actions offen.
 
+## Task-Vorlage nach 2.3.0 · Vergleich im Alltag
+
+Die Drei-Zonen-Vorlage trennt die günstigste Planoption, eine heutige Alternative und eine frische Momentaufnahme für knappe Reichweite. VERGLEICHSLITER ist eine private Rechengröße im Prompt (Standard 50 l). Das Script erhält keine neuen Einstellungen. Geprüft mit `npm test` und einer Strukturprüfung der Vorlage. Nächster Test in beiden Clients mit einem kleinen Preisvorteil über mehrere Tage, ohne heutiges Fenster und im Warmup.
+
+Für weitere Entwicklungszyklen vorgemerkt, noch nicht implementiert
+
+- **Reichweite und Dringlichkeit.** Optional einen aktuell bestätigten spätesten Tankzeitpunkt oder Restreichweite mit Fahrbedarf und Reserve berücksichtigen. Veraltete Angaben verwerfen. Einmalige Angaben von der festen Konfiguration trennen.
+- **Heute, bald oder später.** Neben dem günstigsten Fenster das früheste erreichbare und ein nahezu gleich günstiges früheres Fenster aus allen Kandidaten exportieren. Zeitgewinn und Mehrpreis für die persönliche Tankmenge gegenüberstellen. Teilbetankung und Umwegkosten nur mit ausreichenden Eingaben berechnen.
+- **Historischer Preisvergleich.** Für 7 und 14 Tage je Station den aktuellen Preis mit beobachtetem Tief, typischem Preis und wiederkehrenden günstigen Stunden vergleichen. Datenabdeckung, unabhängige Tage, Ausnahmen und Herkunft aus Live-Daten oder Import ausweisen. Einzeltief und stabiles Muster getrennt halten.
+
 ## Nächster Schritt
 
-Beim [Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230) zuerst Generation und nächste neue Revision vergleichen. In einer isolierten Testinstallation eine ungültige Radiuseingabe und die Wiederherstellung der Dashboard-Zeile bei der nächsten Messung prüfen. Bei realen Schließungen den ersten Morgenabruf beobachten, bei der nächsten Alarm-Mail die Berliner Uhrzeit abgleichen und die aktualisierte Task-Vorlage je Client testen. Dann das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
+Beim [Update von 2.3.0](docs/INSTALLATION.md#update-von-230-auf-231) zuerst Generation und nächste neue Revision vergleichen. In einer isolierten Testinstallation eine ungültige Radiuseingabe und die Wiederherstellung der Dashboard-Zeile bei der nächsten Messung prüfen. Bei realen Schließungen den ersten Morgenabruf beobachten, bei der nächsten Alarm-Mail die Berliner Uhrzeit abgleichen und die aktualisierte Task-Vorlage je Client testen. Dann das [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto) in einem neu gebundenen Projekt ohne `clasp` durchlaufen. Festhalten, ob Rechteanforderungen, Dashboard, Trigger, Import, Drive und beide Clients wie beschrieben funktionieren. Nur bereinigte Befunde übernehmen. Den Betrieb nach einer Woche und bei gefüllten 28 Tagen auf reale Ausführungszeit und Tageskontingente prüfen.
 
 ## Anschließende Modellprüfung
 

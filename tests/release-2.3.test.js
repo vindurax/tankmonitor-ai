@@ -181,7 +181,7 @@ test('mail uses the Berlin measurement time in both seasons, State remains UTC',
   }
 });
 
-test('2.2.0 to 2.3.0 preserves schema, format, active generation and packed snapshots', () => {
+test('2.2.0 to current release preserves schema, format, active generation and packed snapshots', () => {
   const e = prepared();
   const version = e.run('TM.version');
   e.run("TM.version='2.2.0'");
@@ -190,7 +190,7 @@ test('2.2.0 to 2.3.0 preserves schema, format, active generation and packed snap
   const first = e.sheet('Snapshots').rows[1].slice();
   e.run('TM.version='+JSON.stringify(version));
   e.tick();
-  assert.equal(e.state().model,'2.3.0');
+  assert.equal(e.state().model,require('../package.json').version);
   assert.equal(e.state().schema,5);
   assert.equal(e.run('TM.dataFormat'),1);
   assert.equal(e.f.props.TM_CONTEXT,context);

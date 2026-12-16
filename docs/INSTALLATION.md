@@ -2,6 +2,15 @@
 
 Der [Schnellstart](../README.md#in-wenigen-schritten-zum-ersten-lauf) führt vom leeren Google Sheet zur ersten Messung. Diese Anleitung beschreibt die Entscheidungen danach. Nur eine Person sollte Trigger für dasselbe Projekt installieren. Jede Person sieht in Apps Script ihre eigenen installierbaren Trigger.
 
+## Update von 2.3.0 auf 2.3.1
+
+1. Ersetze im selben gebundenen Projekt den gesamten Inhalt von Code.gs durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei bestehender clasp-Installation nur die Module aktualisieren. Lass Config, Control, Trigger und Skripteigenschaften unverändert. Kein `setup`, kein neuer Import. `provider = auto` kann bleiben.
+2. Führe `selfTest` aus (45 Prüfungen). Kontrolliere nach dem nächsten neuen Abruf in State!A1 `model = 2.3.1`, `schema = 5` und die unveränderte Generation vor dem Bindestrich der Revision. Ein laufendes Intervall kann noch den alten Stand zeigen. Frühere Fehlerzeilen lösen keinen nachträglichen Abruf aus.
+3. Aktualisiere für jeden geplanten KI-Task den Text aus [Task-Instruktionen.txt](../Task-Instruktionen.txt). Übernimm private Links, Client, Vergleichsliter und Inbox-Einstellung. Die bisherige Vorlage verwirft alle Stände ohne aktiven Anbieter. Eigene Leser können die eng begrenzte Ausnahme im [State-Vertrag](STATE.md) prüfen.
+4. Bei einem kurzen Ausfall zeigt das Dashboard einen eingeschränkten Plan nur mit ausreichend frischen Daten und bestandenen Qualitätsprüfungen. Achte auf Quelle, Messzeit, Alter bei Berechnung, Gültigkeitsgrenze und `NO_FEED`. Bei der nächsten erfolgreichen Antwort muss `LAST_OBSERVATION` verschwinden. Vor der Fahrt neu prüfen.
+
+**Betriebsdiagnose.** `tankpuls:HTTP_403` bezeichnet ab dieser Version eine tatsächliche Ablehnung. `tankpuls:BACKOFF_HTTP_403` bezeichnet das Auslassen während der Sperre. `tankerkoenig:TK_SPACING` hält einen zu kurzen Abstand fest. Bleibt der Abruf deshalb ohne Anbieter, darf der nächste geeignete Trigger derselben Viertelstunde Tankerkönig nachholen. Eine andere erfolgreiche Quelle beendet die Suche. Der Vorrang der Preisabfrage kann die Aktualisierung von Öffnungszeiten verzögern.
+
 ## Update von 2.2.0 auf 2.3.0
 
 1. Behalte das gebundene Projekt, alle Skripteigenschaften, die Tabellen und die vorhandenen Trigger. Ersetze bei der Browserinstallation den gesamten Code durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei clasp nur die Module aus `src/` aktualisieren. Ein erneutes Setup oder ein neuer Import ist für diesen Wechsel nicht erforderlich.
@@ -80,7 +89,7 @@ Die Zeile „Stand“ in der Alarm-Mail zeigt den Messzeitpunkt in Berliner Orts
 
 1. Kopiere [Task-Instruktionen.txt](../Task-Instruktionen.txt) in einen privaten Entwurf. Ersetze `STATE_URL` durch den Link aus `State!A3`, `SHEET_URL` durch die private Tabellen-URL und `CLIENT` durch `chatgpt`, `gemini`, `claude` oder `other`. `INBOX_URL = AUS` genügt für lesenden Betrieb.
 2. Verbinde den Dienst mit dem gewünschten Google-Konto. Probiere zuerst in einem normalen Chat den Lesetest aus. Lass Dir nur `schema`, `revision`, `asof`, `last_fetch` und `provider.active` ausgeben. Vergleiche mit A1. Nach der nächsten Messung muss sich die gelesene Revision ändern.
-3. Richte eine wiederkehrende Aufgabe mit genau diesem Text zu den beiden gewählten Uhrzeiten in `Europe/Berlin` ein. Falls nötig zwei getrennte Tasks. Die Standardeinstellung ist täglich um 09:00 und 15:00 Uhr. Aktiviere die gewünschten Plattformbenachrichtigungen. Prüfe [ChatGPT Scheduled Tasks](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt) bzw. [Geplante Aktionen in Gemini](https://support.google.com/gemini/answer/16316416?hl=de).
+3. Setze VERGLEICHSLITER auf die übliche Tankmenge für den Eurovergleich (Standard 50 Liter). Kopiere nach dem Ausfüllen ausschließlich den Inhalt des Codeblocks ohne Einleitung und Backticks. Richte die Aufgabe mit diesem Text zu den beiden gewählten Uhrzeiten in `Europe/Berlin` ein. Falls nötig zwei getrennte Tasks. Die Standardeinstellung ist täglich um 09:00 und 15:00 Uhr. Aktiviere die gewünschten Plattformbenachrichtigungen. Prüfe [ChatGPT Scheduled Tasks](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt) bzw. [Geplante Aktionen in Gemini](https://support.google.com/gemini/answer/16316416?hl=de).
 4. Wiederhole die Abnahme für zwei **geplante** Läufe. Vorbereitungszeit und Zustellzeit können auseinanderfallen. Bei einer zu alten Datei darf der Task keinen Sofortalarm ausgeben. Kann der Client dauerhaft keinen aktuellen privaten Stand abrufen, verwende Dashboard und Mail.
 
 Ein Prompt begrenzt das gewünschte Verhalten. Technische Berechtigungen müssen separat geprüft werden. Soll die KI ausschließlich die JSON-Datei sehen, entferne den Sheet-Fallback aus dem privaten Text und begrenze den Zugriff tatsächlich auf die Datei, soweit der Dienst das ermöglicht.
@@ -98,7 +107,7 @@ Der Sammler kontrolliert die jüngsten 100 Zeilen. Entscheidend ist der Eingang 
 | Berechtigungen | Zugriff auf Tabellen, Trigger, externe Anfragen, Drive und Versand prüfen. Google kann auch für optionale Funktionen Berechtigungen für das Gesamtprojekt verlangen. Keine öffentliche Freigabe. |
 | `setup` zweimal | Eingestellte Werte und Systeme bleiben erhalten. |
 | `selfTest` | 45 bestanden, keine Fehler. |
-| `collect` zweimal in derselben UTC-Viertelstunde | Eine Messzeile. Ggf. separater Import oder Metadatenabruf. |
+| `collect` zweimal in derselben UTC-Viertelstunde | Regulär eine Messzeile. Nach TK_SPACING ggf. zusätzlich der protokollierte Fehlversuch. Ggf. separater Import oder Metadatenabruf. |
 | `enableCollector` zweimal | Ein eigener Fünf-Minuten-Trigger für `collect`. Weitere Messung nach 15–30 Minuten. |
 | Privates JSON | A1 und Drive zeigen identische `revision`. Zugriffsrechte der Datei einzeln prüfen. |
 | Sondertag | Ein einzelnes Datum in Config eingeben, Textformat und gleichen Berliner Tag prüfen. Danach den bisherigen Wert wiederherstellen. |
@@ -113,7 +122,7 @@ Der Sammler kontrolliert die jüngsten 100 Zeilen. Entscheidend ist der Eingang 
 - Bei `SAMMLER GESTOPPT` in Dashboard-Zeile 2 ist das Urteil darunter veraltet. Prüfe den angezeigten Code und korrigiere die betroffene Eingabe. Bei `STORAGE_JSON` das Stationsverzeichnis in `Control!A2` keinesfalls leeren. Die nächste erfolgreiche neue Messung ersetzt den Hinweis. Ein ausgefallener Trigger kann selbst keinen Hinweis schreiben.
 
 - `SET_LOCATION` oder `CONFIG_*` weisen auf fehlende bzw. inkonsistente Einstellungen hin. Eingaben im bestehenden Sheet prüfen. Bei `NEW_SHEET_REQUIRED` zuerst kontrollieren, ob ein altes Projekt verwendet wird.
-- `THIN` bedeutet zu wenige nutzbare Stationspreise. `LOW_COVERAGE` betrifft die Abrufe einschließlich Nacht, `LOW_PRICE_DENSITY` die nutzbaren Preise im Tankzeitraum. `STALE` betrifft den letzten erfolgreichen Abruf. Bei `HTTP_429` Wiederholsperre abwarten. Die manuelle Ausführung erzwingt keinen weiteren Preisabruf.
+- `THIN` bedeutet zu wenige nutzbare Stationspreise. `LOW_COVERAGE` betrifft die Abrufe einschließlich Nacht, `LOW_PRICE_DENSITY` die nutzbaren Preise im Tankzeitraum. `STALE` betrifft den letzten erfolgreichen Abruf. Bei `HTTP_429` Wiederholsperre abwarten. Eine manuelle Ausführung umgeht keine Sperre.
 - Bei `STATE_FILE_TRASHED` zuerst die Datei mit derselben ID wiederherstellen. Mit `exportStateNow` lässt sich ein vorhandener State erneut veröffentlichen. Er behält sein Alter. Bei `DRIVE_NOT_PRIVATE` die allgemeine Freigabe einschränken und zusätzlich einzeln gewährte Rechte kontrollieren.
 - `Control!A2` enthält die letzte Phase, Fehlercodes, Lade- und Gesamtzeit in Millisekunden sowie getrennte Versionsstände. Bei unerwarteten Triggerfehlern zusätzlich die Google-Ausführungshistorie prüfen. Bei vollständigem Stillstand kann der Sammler sich selbst keine Warnmail schicken.
 - Nur für den Wechsel von 2.0 (Schema 4) zuerst ein neues Sheet abnehmen. Den alten Sammler danach stoppen, bisherige Tasks pausieren und die neuen privaten URLs sowie den neuen Tasktext einsetzen. Keine automatisierte Migration. Eine Rückkehr ist möglich, solange alte Datei und Konfiguration erhalten sind. Die alte Tabelle kann den früheren Standort im Klartext enthalten.

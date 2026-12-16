@@ -15,7 +15,7 @@ function warnings_(good, latest, stations, days, c, now) {
     const level = med_(residual);
     if (q_(residual.map(x => Math.abs(x - level)), .75) >= 18) flags.push('PROFILE_UNSTABLE');
   }
-  if (latest) {
+  if (latest?.provider && ['OK', 'THIN'].includes(latest.status)) {
     const typical = med_(days.filter(d => d.slots.has(latest.slot)).map(d => d.slots.get(latest.slot).open));
     if (typical !== null && latest.open < .65 * typical) flags.push('STATION_COUNT_DROP');
   }
@@ -61,17 +61,29 @@ function modelRows_(rs, c, population) {
   });
 }
 
-function analysis_(rows, stations, c, now, ctl) {
+function analysis_(rows, stations, c, now, ctl, delivery = now, population = stations) {
   const today = local_(now).day,
     live = rows.filter(r => !r.imported);
   const latest = last_(live),
     fetched = last_(live.filter(r => r.provider));
-  const usable = live.filter(r => r.status === 'OK'),
+  const usable = live.filter(r => r.provider && r.status === 'OK'),
     good = last_(usable);
   const coverage = coverage_(live, c, now);
   const minimum = Math.min(coverage.fetch, coverage.prices);
   const flags = [];
-  if (!fetched || now - fetched.ms > TM.maxAge) flags.push('STALE');
+  // Only the most recent actual feed can be reused. A later THIN response
+  // (including closures) supersedes every older OK response.
+  let reused = false;
+  if (latest && !latest.provider && fetched?.status === 'OK' && delivery - fetched.ms < TM.maxAge) {
+    const matches = population.filter(s => s.seen === fetched.ms && s.name && s.address &&
+      included_(s, c) && s.open && validPrice_(s.price) && fetched.prices[s.id] === s.price);
+    if (matches.length >= 3) {
+      stations = matches;
+      reused = true;
+    }
+  }
+  if (!fetched || now - fetched.ms > TM.maxAge ||
+      (!latest?.provider && delivery - fetched.ms >= TM.maxAge)) flags.push('STALE');
   if (!latest?.provider) flags.push('NO_FEED');
   else if (latest.status !== 'OK') flags.push('THIN');
   if (coverage.fetch < 85) flags.push('LOW_COVERAGE');
@@ -82,7 +94,7 @@ function analysis_(rows, stations, c, now, ctl) {
   if (good && sourceDiff_(usable[usable.length - 2], good)) ctl.mismatch = good.ms;
   const separate = ctl.mismatch && now - ctl.mismatch < 28 * TM.day;
   if (separate) flags.push(now - ctl.mismatch < TM.day ? 'SOURCE_MISMATCH' : 'SOURCE_SEPARATED');
-  const inputs = separate ? rows.filter(r => r.provider === latest?.provider) : rows;
+  const inputs = separate ? rows.filter(r => r.provider === fetched?.provider) : rows;
   const days = dayProfiles_(inputs, c, today).filter(d => !c.extra_closed_dates?.includes(d.day));
   const adapt = adaptive_(days, ctl.profile_since, today, c.area);
   ctl.profile_since = adapt.since;
@@ -95,20 +107,26 @@ function analysis_(rows, stations, c, now, ctl) {
   const imported = adapt.train.some(d => [...d.slots.values()].some(r => r.imported));
   if (imported) flags.push('RECONSTRUCTED');
   if (ctl.historyStatus?.last_error) flags.push('HISTORY_PARTIAL');
-  flags.push(...warnings_(usable, latest, stations, adapt.train, c, now));
+  const warnings = warnings_(usable, reused ? fetched : latest, stations, adapt.train, c, now);
+  // A real drop in the retained observation remains a veto, never a new drop.
+  for (const w of warnings) flags.push(reused && w === 'STATION_COUNT_DROP' ? 'PRIOR_COUNT_DROP' : w);
+  if (reused) flags.push('LAST_OBSERVATION');
   const shadow = shadowHistory_(days, today, c.area, ctl.shadow_since);
   ctl.shadow_since = shadow.since;
   const diag = diagnostic_(extended, c.area);
   if (diag.days >= 2 && diag.n >= 100 && (diag.mae_ct > 5 || diag.mae_ct > 3 && diag.mae_ct > 1.5 * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
-  const observed = !!latest?.provider && !flags.includes('STALE');
-  const blocked = ['THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
+  const observed = (!!latest?.provider || reused) && !flags.includes('STALE');
+  const blocked = ['PRIOR_COUNT_DROP', 'THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
   const allow = observed && !flags.some(x => blocked.includes(x)) && (minimum >= 80 || imported);
-  const grade = !allow ? 'INSUFFICIENT' : imported || minimum < 85 ? 'LIMITED' : 'READY';
+  const grade = !allow ? 'INSUFFICIENT' : reused || imported || minimum < 85 ? 'LIMITED' : 'READY';
   return {
     adapt,
+    inputs,
     shadow,
     diag,
     observed,
+    stations,
+    reused,
     allow,
     latest,
     fetched,
@@ -126,13 +144,16 @@ function analysis_(rows, stations, c, now, ctl) {
 function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population = live) {
   if (delivery < cutoff) fail_('EARLY_DELIVERY');
   const raw = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
-  const rs = modelRows_(raw, c, population);
-  const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
-  const a = analysis_(rs, stations, c, cutoff, ctl);
+  const members = Array.from(population);
+  const rs = modelRows_(raw, c, members);
+  const current = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
+  const a = analysis_(rs, current, c, cutoff, ctl, delivery, members);
   const {
     adapt,
+    inputs,
     shadow,
     latest,
+    stations,
     quality
   } = a;
   // Outcomes are closed on the next local day. Never recompute historical choices from current stations.
@@ -154,8 +175,9 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const task = scheduled !== undefined;
   const nominal = task ? timeOn_(due.day, scheduled) : null;
   const eligible = [];
-  const nowLive = a.observed && delivery - latest.ms <= TM.maxAge ? stations : [];
-  const base = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible);
+  const basis = a.reused ? a.fetched : latest;
+  const nowLive = a.observed && delivery - basis.ms <= TM.maxAge ? stations : [];
+  const base = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible, !a.reused);
   const d = evaluation.horizon[0];
   const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
@@ -177,6 +199,9 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
     last_ok: iso_(a.good?.ms),
     provider: {
       active: latest?.provider || null,
+      ...(a.reused ? {observation: {
+        source: basis.provider, at: iso_(basis.ms), age_seconds: Math.floor((cutoff - basis.ms) / 1000)
+      }} : {}),
       errors: ctl.errors || [],
       tk_ready: !!ctl.tk_ready,
       backoff: Object.fromEntries(Object.entries(ctl.fail).map(([k, v]) => [k, iso_(v.until)]))
@@ -197,8 +222,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
     profile_since: adapt.since,
     profile_from: adapt.train[0]?.day || null,
     stats: {
-      open: latest?.open ?? 0,
-      p10_base_eur: euro_(latest?.p10),
+      open: basis?.open ?? 0,
+      p10_base_eur: euro_(basis?.p10),
       drift_ct: ct_(adapt.drift)
     },
     evaluation: {
@@ -218,8 +243,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   };
   let forecast = null;
   if (task && latest) {
-    const alt = plan_(rs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow');
-    const naive = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'yesterday');
+    const alt = plan_(inputs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow');
+    const naive = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'yesterday');
     const shadowChoice = choose_(alt.days_ahead, c, quality.grade, noise);
     const yesterdayChoice = choose_(naive.days_ahead, c, quality.grade, noise);
     forecast = {
@@ -227,7 +252,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
       day: due.day,
       due: nominal,
       available: cutoff,
-      received: latest.ms,
+      received: basis.ms,
       revision,
       version: TM.version,
       base: c.base,

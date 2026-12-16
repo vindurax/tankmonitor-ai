@@ -97,13 +97,14 @@ function screenPrices_(a, now) {
   });
 }
 
-function chooseProvider_(c, ctl, now, fetcher, tkReady) {
+function chooseProvider_(c, ctl, now, fetcher, tkReady, retryTK = false) {
   const order = c.provider === 'tankerkoenig' ? ['tankerkoenig', 'tankpuls'] : c.provider === 'tankpuls' ? ['tankpuls'] : ['tankpuls', 'tankerkoenig'];
   const errors = [];
   for (const name of order) {
+    if (retryTK && name !== 'tankerkoenig') continue;
     if (name === 'tankerkoenig' && !tkReady) continue;
     if (!ready_(ctl, name, now)) {
-      errors.push(name + ':' + ctl.fail[name].code);
+      errors.push(name + ':BACKOFF_' + ctl.fail[name].code);
       continue;
     }
     try {
@@ -123,7 +124,8 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
         errors
       };
     } catch (e) {
-      markFail_(ctl, name, e, ctl.received || now);
+      // Local scheduling limits say nothing about provider health.
+      if (!['TK_SPACING', 'HTTP_BUDGET'].includes(code_(e))) markFail_(ctl, name, e, ctl.received || now);
       errors.push(name + ':' + code_(e));
     }
   }

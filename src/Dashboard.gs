@@ -54,15 +54,18 @@ function board_(ss,s) {
     PRICE_ADVANTAGE:'Warten lohnt sich laut Modell',WITHIN_ERROR:'Vorteil innerhalb des Modellfehlers',
     WEAK_ANCHOR:'Preisniveau unsicher',NO_MATERIAL_GAIN:'Kein ausreichender Wartevorteil'
   };
+  const previous=s.provider.observation;
+  const basis=previous ? (previous.source==='tankerkoenig' ? 'Tankerkönig' : 'TankPuls')+
+    ' · '+Math.floor(previous.age_seconds/60)+' Min. alt bei Berechnung · ' : '';
   const lines=[
     ['TANKMONITOR',model],
     ['Lokales Urteil',s.decision.action.replace(/_/g,' ')+'   ·   '+(reasons[s.decision.reason] || s.decision.reason)],
     ['Planfenster',describe_(s,chosen)],
     ['Andere Station',describe_(s,alt)],
     ['Später heute',describe_(s,repl)],
-    ['Beobachtet',describe_(s,s.station_plan.current[0])],
+    ['Beobachtet',previous ? 'Abruf ausgefallen · eingeschränkte Datenbasis · vor der Fahrt neu prüfen' : describe_(s,s.station_plan.current[0])],
     ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
-    ['DATENSTAND',stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
+    [previous ? 'LETZTER PREISSTAND' : 'DATENSTAND',basis+stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
     ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
     ['Aufgabenzeiten',scheduleText_(s)],

@@ -2,7 +2,7 @@
 
 **Heute tanken oder warten?** Tankmonitor vergleicht erreichbare Stundenfenster bei Tankstellen in Deiner Umgebung. Er speichert die Entscheidung und prüft später an den tatsächlich abgerufenen Preisen, wie teuer die gewählte Stunde im Vergleich zu den Alternativen war.
 
-Google Apps Script V8 · Google Sheets · Deutschland · Version 2.3.0 · State-Schema 5 · [MIT](LICENSE)
+Google Apps Script V8 · Google Sheets · Deutschland · Version 2.3.1 · State-Schema 5 · [MIT](LICENSE)
 
 > **ABWARTEN** · Freitag, 11.12., 07:00–08:00 Uhr
 >
@@ -29,6 +29,8 @@ Dieses [synthetische Beispiel](examples/normal.json) verwendet E5 als Indikator.
 6. Optional nach erfolgreichem TankPuls-Abruf `startHistory` ausführen. Anschließend `enableCollector` starten, auch ohne Import. Prüfe nach 15–30 Minuten die nächste Messung und eine geänderte `revision`. Ein Trigger wacht alle fünf Minuten auf. Regulär erfolgt eine Preisabfrage je UTC-Viertelstunde.
 
 Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Freigabe oder eine Web-App. Die Anwendung funktioniert auch ohne KI. Die Kontodienste und den Empfang einer echten Mail prüfst Du einmalig mit dem [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto).
+
+**[Update von 2.3.0](docs/INSTALLATION.md#update-von-230-auf-231)** im selben Projekt. Ersetze den Code und die private Task-Vorlage. Kein neues Setup. Bei einem kurzen Ausfall zeigt das Dashboard ggf. noch eingeschränkte Planfenster mit Quelle und Alter der letzten Messung. Der Abruffehler bleibt sichtbar. Ein Preisalarm erfordert eine neue Messung.
 
 **[Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230)** im bestehenden Projekt durchführen und die private Task-Beschreibung erneuern. Messreihe, Schema 5 und Datenformat 1 bleiben erhalten. Bei einer fehlenden Fehlerschätzung zeigt das Dashboard trotz rechnerischen Wartevorteils „Fehlerschätzung fehlt noch“.
 
@@ -114,7 +116,7 @@ Nach Änderungen an `src/` zuerst neu bauen, bei beabsichtigten Änderungen des 
 | Ansicht | Beispieldaten |
 | --- | --- |
 | Dashboard | [Normale Entscheidung](examples/normal.json) und [Anlauf](examples/warmup.json) |
-| Betrieb | [Ausfall](examples/outage.json), [Teilabdeckung](examples/thin.json), [veraltete Datei](examples/stale_drive.json) |
+| Betrieb | [Kurzer Ausfall mit Prognose](examples/last_observation.json), [Ausfall ohne nutzbaren Stationsstand](examples/outage.json), [Teilabdeckung](examples/thin.json), [veraltete Datei](examples/stale_drive.json) |
 | Ungeprüftes Sortiment | [Bedingte Auswahl](examples/unknown.json) |
 
 <!-- Screenshot 1: docs/screenshots/dashboard.png – nach Abnahme mit synthetischen Daten. -->
