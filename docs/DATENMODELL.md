@@ -1,4 +1,4 @@
-# Internes Datenmodell · 2.3.0
+# Internes Datenmodell · 2.3.1
 
 Diese Referenz beschreibt die private Arbeitsmappe. Für die Weitergabe an einen KI-Task gilt der [State-Vertrag](STATE.md). Die Spaltenreihenfolge steht in `HEAD` in [Config.gs](../src/Config.gs). Header stehen in Zeile 1, Daten ab Zeile 2. Ausnahmen sind State und Dashboard. Systemzeilen weder sortieren noch manuell löschen.
 
@@ -9,7 +9,7 @@ Zeitpunkte in den Tabellen sind Unix-Millisekunden. `day` ist ein lokales ISO-Da
 | Tab | Spalten in Speicherreihenfolge | Bedeutung |
 | --- | --- | --- |
 | Config | A–C `key`, `value`, `meaning` | [Einstellungen](INSTALLATION.md#werte-im-tab-config). Deadline, Taskzeiten und Sondertage als Text. Ein bereits typisiertes Einzeldatum wird in Berliner Ortszeit gelesen. |
-| Snapshots | A–F `bucket_utc`, `received_ms`, `day`, `slot_min`, `provider`, `status` | UTC-Index = abgerundete Eingangszeit / 900000, Eingangszeit, lokaler Tag und Slot. Anbieter leer bei Ausfall. Status `OK` ab drei nutzbaren Preisen, sonst bei erfolgreichem Abruf `THIN`, bei Ausfall der erste Eintrag aus `errors` im Format `anbieter:CODE` (z. B. `tankpuls:HTTP_503`), bei leerer Fehlerliste `NO_PROVIDER`. Liefert die Reserve Daten, gilt ihr Messstatus und der vorherige Fehler bleibt in `provider.errors` sichtbar. |
+| Snapshots | A–F `bucket_utc`, `received_ms`, `day`, `slot_min`, `provider`, `status` | UTC-Index = abgerundete Eingangszeit / 900000, Eingangszeit, lokaler Tag und Slot. Anbieter leer bei Ausfall. Status `OK` ab drei nutzbaren Preisen, sonst bei erfolgreichem Abruf `THIN`, bei Ausfall mit übersprungener TK-Liste vorrangig `tankerkoenig:TK_SPACING`, sonst der erste Eintrag aus `errors` im Format `anbieter:CODE` (z. B. `tankpuls:HTTP_503`), bei leerer Fehlerliste `NO_PROVIDER`. Liefert die Reserve Daten, gilt ihr Messstatus und der vorherige Fehler bleibt in `provider.errors` sichtbar. |
 | Snapshots | G–K `reported`, `usable`, `p10_milli`, `prices_json`, `generation` | Zahl übernommener Stationen nach Bereinigung und Begrenzung auf 80, offene Stationen mit gültigem Preis, 10. Perzentil oder leer, Preisvektor, Generation. Ab 2.2 vor den aktuellen Auswertungsfiltern. |
 | Stations | A–F `id`, `name`, `address`, `received_ms`, `hours_checked_ms`, `metadata_json` | Aktueller Stationsbestand der aktiven Generation. Letzte Meldung und letzte bekannte Öffnungszeiten. Die Programmlogik liest das JSON und prüft die ID gegen A. |
 | History | A–D `import_ms`, `generation`, `id`, `intervals_json` | Pro Station sortierte Tripel `[von_ms,bis_ms,preis]`, Beginn inklusive, Ende exklusiv. Nur vor dem ersten lokalen Messtag und frühestens ab Import für die Modellbildung nutzbar. |
@@ -18,6 +18,8 @@ Zeitpunkte in den Tabellen sind Unix-Millisekunden. `day` ist ein lokales ISO-Da
 | Control | A1 `control_json`, A2 JSON | Arbeitsstand und Wiederanlauf. Das ID-Verzeichnis ist zum Lesen der Preisvektoren erforderlich. |
 | State | A1–A4 | State-JSON, Quellenhinweis, Drive-Link oder Inaktivvermerk, optional Link zur separaten Inbox. |
 | Dashboard | A1–B17 | Bei Veröffentlichung neu erzeugte Beschriftungen und Werte. Keine Eingabefelder. |
+
+Nach einem erfolglosen `TK_SPACING` können zwei Zeilen für dieselbe Viertelstunde vorliegen. Die erste bleibt eine Fehlerzeile mit leerem Preisvektor. Die weitere Zeile erhält ihre tatsächliche Eingangszeit. Für die Abdeckung erfolgreiche Intervalle zählen. Für Prognosen und Rückmeldungen bleiben beide Revisionen unterscheidbar. Siehe [Ablauf](../ARCHITECTURE.md#kurzer-ausfall-und-wiederholung-ab-231).
 
 ### Preisvektor und Stationsdaten
 
@@ -48,7 +50,7 @@ Felder entstehen bedarfsweise. Zeitpunkte sind Millisekunden, Angaben mit „Tag
 | Feld | Kodierung |
 | --- | --- |
 | `issue`, `day`, `due` | Termin als `JJJJ-MM-TT@HH:MM`, lokaler Ausgangstag, nominelle Zustellzeit in ms. |
-| `available`, `received`, `revision` | Erstellungszeit beim Speichern, Eingangszeit der Messung, Generation und Eingangszeit mit Bindestrich. |
+| `available`, `received`, `revision` | Erstellungszeit beim Speichern, Eingangszeit der verwendeten Messung, Generation und Zeitpunkt des aktuellen Versuchs mit Bindestrich. Bei LAST_OBSERVATION ist received älter als der Zeitanteil der Revision. |
 | `version`, `base`, `wait_ct`, `grade` | Programmversion, Basissorte, damalige Schwelle in ct/l und Qualität. |
 | `meta[j]` | `[id,bestätigt,entfernung_m_oder_null]`. Lokaler Index j für genau diese Prognose, unabhängig von `Control.keys`. Bei direkten Sorten ist die Bestätigung wahr. |
 | `eligible[i]` | Zulässige Startbereiche für Zieltag i ab 0. Je Station `[j,ersterStart,letzterStart,…]`, beide Grenzen inklusive, lokale Minuten im 15-Minuten-Raster. Mehrere Paare erlauben Unterbrechungen. Ohne Freigabe kann das gesamte Array leer sein. |

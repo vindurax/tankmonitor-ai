@@ -18,7 +18,7 @@ function warnings_(good, latest, stations, days, c, now) {
     const level = med_(residual);
     if (q_(residual.map(x => Math.abs(x - level)), .75) >= 18) flags.push('PROFILE_UNSTABLE');
   }
-  if (latest) {
+  if (latest?.provider && ['OK', 'THIN'].includes(latest.status)) {
     const typical = med_(days.filter(d => d.slots.has(latest.slot)).map(d => d.slots.get(latest.slot).open));
     if (typical !== null && latest.open < .65 * typical) flags.push('STATION_COUNT_DROP');
   }
@@ -64,17 +64,29 @@ function modelRows_(rs, c, population) {
   });
 }
 
-function analysis_(rows, stations, c, now, ctl) {
+function analysis_(rows, stations, c, now, ctl, delivery = now, population = stations) {
   const today = local_(now).day,
     live = rows.filter(r => !r.imported);
   const latest = last_(live),
     fetched = last_(live.filter(r => r.provider));
-  const usable = live.filter(r => r.status === 'OK'),
+  const usable = live.filter(r => r.provider && r.status === 'OK'),
     good = last_(usable);
   const coverage = coverage_(live, c, now);
   const minimum = Math.min(coverage.fetch, coverage.prices);
   const flags = [];
-  if (!fetched || now - fetched.ms > TM.maxAge) flags.push('STALE');
+  // Only the most recent actual feed can be reused. A later THIN response
+  // (including closures) supersedes every older OK response.
+  let reused = false;
+  if (latest && !latest.provider && fetched?.status === 'OK' && delivery - fetched.ms < TM.maxAge) {
+    const matches = population.filter(s => s.seen === fetched.ms && s.name && s.address &&
+      included_(s, c) && s.open && validPrice_(s.price) && fetched.prices[s.id] === s.price);
+    if (matches.length >= 3) {
+      stations = matches;
+      reused = true;
+    }
+  }
+  if (!fetched || now - fetched.ms > TM.maxAge ||
+      (!latest?.provider && delivery - fetched.ms >= TM.maxAge)) flags.push('STALE');
   if (!latest?.provider) flags.push('NO_FEED');
   else if (latest.status !== 'OK') flags.push('THIN');
   if (coverage.fetch < 85) flags.push('LOW_COVERAGE');
@@ -85,7 +97,7 @@ function analysis_(rows, stations, c, now, ctl) {
   if (good && sourceDiff_(usable[usable.length - 2], good)) ctl.mismatch = good.ms;
   const separate = ctl.mismatch && now - ctl.mismatch < 28 * TM.day;
   if (separate) flags.push(now - ctl.mismatch < TM.day ? 'SOURCE_MISMATCH' : 'SOURCE_SEPARATED');
-  const inputs = separate ? rows.filter(r => r.provider === latest?.provider) : rows;
+  const inputs = separate ? rows.filter(r => r.provider === fetched?.provider) : rows;
   const days = dayProfiles_(inputs, c, today).filter(d => !c.extra_closed_dates?.includes(d.day));
   const adapt = adaptive_(days, ctl.profile_since, today, c.area);
   ctl.profile_since = adapt.since;
@@ -98,20 +110,26 @@ function analysis_(rows, stations, c, now, ctl) {
   const imported = adapt.train.some(d => [...d.slots.values()].some(r => r.imported));
   if (imported) flags.push('RECONSTRUCTED');
   if (ctl.historyStatus?.last_error) flags.push('HISTORY_PARTIAL');
-  flags.push(...warnings_(usable, latest, stations, adapt.train, c, now));
+  const warnings = warnings_(usable, reused ? fetched : latest, stations, adapt.train, c, now);
+  // A real drop in the retained observation remains a veto, never a new drop.
+  for (const w of warnings) flags.push(reused && w === 'STATION_COUNT_DROP' ? 'PRIOR_COUNT_DROP' : w);
+  if (reused) flags.push('LAST_OBSERVATION');
   const shadow = shadowHistory_(days, today, c.area, ctl.shadow_since);
   ctl.shadow_since = shadow.since;
   const diag = diagnostic_(extended, c.area);
   if (diag.days >= 2 && diag.n >= 100 && (diag.mae_ct > 5 || diag.mae_ct > 3 && diag.mae_ct > 1.5 * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
-  const observed = !!latest?.provider && !flags.includes('STALE');
-  const blocked = ['THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
+  const observed = (!!latest?.provider || reused) && !flags.includes('STALE');
+  const blocked = ['PRIOR_COUNT_DROP', 'THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
   const allow = observed && !flags.some(x => blocked.includes(x)) && (minimum >= 80 || imported);
-  const grade = !allow ? 'INSUFFICIENT' : imported || minimum < 85 ? 'LIMITED' : 'READY';
+  const grade = !allow ? 'INSUFFICIENT' : reused || imported || minimum < 85 ? 'LIMITED' : 'READY';
   return {
     adapt,
+    inputs,
     shadow,
     diag,
     observed,
+    stations,
+    reused,
     allow,
     latest,
     fetched,
@@ -129,13 +147,16 @@ function analysis_(rows, stations, c, now, ctl) {
 function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population = live) {
   if (delivery < cutoff) fail_('EARLY_DELIVERY');
   const raw = knownAt_(rows, cutoff).sort((a, b) => a.ms - b.ms);
-  const rs = modelRows_(raw, c, population);
-  const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
-  const a = analysis_(rs, stations, c, cutoff, ctl);
+  const members = Array.from(population);
+  const rs = modelRows_(raw, c, members);
+  const current = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= cutoff));
+  const a = analysis_(rs, current, c, cutoff, ctl, delivery, members);
   const {
     adapt,
+    inputs,
     shadow,
     latest,
+    stations,
     quality
   } = a;
   // Outcomes are closed on the next local day. Never recompute historical choices from current stations.
@@ -157,8 +178,9 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const task = scheduled !== undefined;
   const nominal = task ? timeOn_(due.day, scheduled) : null;
   const eligible = [];
-  const nowLive = a.observed && delivery - latest.ms <= TM.maxAge ? stations : [];
-  const base = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible);
+  const basis = a.reused ? a.fetched : latest;
+  const nowLive = a.observed && delivery - basis.ms <= TM.maxAge ? stations : [];
+  const base = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible, !a.reused);
   const d = evaluation.horizon[0];
   const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct;
   if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
@@ -180,6 +202,9 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
     last_ok: iso_(a.good?.ms),
     provider: {
       active: latest?.provider || null,
+      ...(a.reused ? {observation: {
+        source: basis.provider, at: iso_(basis.ms), age_seconds: Math.floor((cutoff - basis.ms) / 1000)
+      }} : {}),
       errors: ctl.errors || [],
       tk_ready: !!ctl.tk_ready,
       backoff: Object.fromEntries(Object.entries(ctl.fail).map(([k, v]) => [k, iso_(v.until)]))
@@ -200,8 +225,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
     profile_since: adapt.since,
     profile_from: adapt.train[0]?.day || null,
     stats: {
-      open: latest?.open ?? 0,
-      p10_base_eur: euro_(latest?.p10),
+      open: basis?.open ?? 0,
+      p10_base_eur: euro_(basis?.p10),
       drift_ct: ct_(adapt.drift)
     },
     evaluation: {
@@ -221,8 +246,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   };
   let forecast = null;
   if (task && latest) {
-    const alt = plan_(rs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow');
-    const naive = plan_(rs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'yesterday');
+    const alt = plan_(inputs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow');
+    const naive = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'yesterday');
     const shadowChoice = choose_(alt.days_ahead, c, quality.grade, noise);
     const yesterdayChoice = choose_(naive.days_ahead, c, quality.grade, noise);
     forecast = {
@@ -230,7 +255,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
       day: due.day,
       due: nominal,
       available: cutoff,
-      received: latest.ms,
+      received: basis.ms,
       revision,
       version: TM.version,
       base: c.base,
@@ -349,13 +374,14 @@ function screenPrices_(a, now) {
   });
 }
 
-function chooseProvider_(c, ctl, now, fetcher, tkReady) {
+function chooseProvider_(c, ctl, now, fetcher, tkReady, retryTK = false) {
   const order = c.provider === 'tankerkoenig' ? ['tankerkoenig', 'tankpuls'] : c.provider === 'tankpuls' ? ['tankpuls'] : ['tankpuls', 'tankerkoenig'];
   const errors = [];
   for (const name of order) {
+    if (retryTK && name !== 'tankerkoenig') continue;
     if (name === 'tankerkoenig' && !tkReady) continue;
     if (!ready_(ctl, name, now)) {
-      errors.push(name + ':' + ctl.fail[name].code);
+      errors.push(name + ':BACKOFF_' + ctl.fail[name].code);
       continue;
     }
     try {
@@ -375,7 +401,8 @@ function chooseProvider_(c, ctl, now, fetcher, tkReady) {
         errors
       };
     } catch (e) {
-      markFail_(ctl, name, e, ctl.received || now);
+      // Local scheduling limits say nothing about provider health.
+      if (!['TK_SPACING', 'HTTP_BUDGET'].includes(code_(e))) markFail_(ctl, name, e, ctl.received || now);
       errors.push(name + ':' + code_(e));
     }
   }
@@ -678,8 +705,8 @@ function sizeCheck_(s) {
 // ----- Config.gs -----
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.3.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
-  minute: 60000, step: 900000, day: 86400000, maxAge: 2700000,
+  version: '2.3.1', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
+  minute: 60000, step: 900000, tkSpacing: 300000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',
   sourceTK: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig https://creativecommons.tankerkoenig.de/'
@@ -847,15 +874,18 @@ function board_(ss,s) {
     PRICE_ADVANTAGE:'Warten lohnt sich laut Modell',WITHIN_ERROR:'Vorteil innerhalb des Modellfehlers',
     WEAK_ANCHOR:'Preisniveau unsicher',NO_MATERIAL_GAIN:'Kein ausreichender Wartevorteil'
   };
+  const previous=s.provider.observation;
+  const basis=previous ? (previous.source==='tankerkoenig' ? 'Tankerkönig' : 'TankPuls')+
+    ' · '+Math.floor(previous.age_seconds/60)+' Min. alt bei Berechnung · ' : '';
   const lines=[
     ['TANKMONITOR',model],
     ['Lokales Urteil',s.decision.action.replace(/_/g,' ')+'   ·   '+(reasons[s.decision.reason] || s.decision.reason)],
     ['Planfenster',describe_(s,chosen)],
     ['Andere Station',describe_(s,alt)],
     ['Später heute',describe_(s,repl)],
-    ['Beobachtet',describe_(s,s.station_plan.current[0])],
+    ['Beobachtet',previous ? 'Abruf ausgefallen · eingeschränkte Datenbasis · vor der Fahrt neu prüfen' : describe_(s,s.station_plan.current[0])],
     ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
-    ['DATENSTAND',stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
+    [previous ? 'LETZTER PREISSTAND' : 'DATENSTAND',basis+stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
     ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
     ['Aufgabenzeiten',scheduleText_(s)],
@@ -1059,7 +1089,7 @@ function option_(plan, x, c, date, key) {
   };
 }
 
-function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null) {
+function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true) {
   const day = local_(delivery).day,
     start = earliest_(delivery, c);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= now));
@@ -1070,11 +1100,11 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
     unverified: [],
     days_ahead: []
   };
-  if (variant === 'primary') observed_(plan, stations, c, now, delivery);
+  if (variant === 'primary' && showCurrent) observed_(plan, stations, c, now, delivery);
   if (allow && train.length >= 4) {
     const sd = stationDays_(train),
       slope = variant === 'yesterday' ? 0 : trend_(train.slice(-7));
-    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status !== 'THIN');
+    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status === 'OK');
     const models = stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
     plan.slope_ct_day = ct_(slope);
     for (let i = 0; i < 7; i++) {
@@ -1679,20 +1709,23 @@ function locked_(work, skip = false) {
   }
 }
 
-function providerData_(c, p, ctl, started, stations) {
+function providerData_(c, p, ctl, started, stations, retryTK = false) {
   ctl.tk_ready = !!(c.allow_tk && p.getProperty('TANKERKOENIG_KEY'));
   ctl.received = null;
-  const data = chooseProvider_(c, ctl, started, (name, report) => {
-    if (Date.now() - started > 45000) fail_('HTTP_BUDGET');
-    if (name === 'tankerkoenig' && Date.now() - (ctl.tk_last || 0) < 300000) fail_('TK_SPACING');
+  const data = chooseProvider_(c, ctl, Date.now(), (name, report) => {
+    const requestAt = Date.now();
+    if (requestAt - started > 45000) fail_('HTTP_BUDGET');
+    if (name === 'tankerkoenig' && requestAt - (ctl.tk_last || 0) < TM.tkSpacing) fail_('TK_SPACING');
     try {
-      return canonicalize_(stations, live_(name, c, p, ctl, Date.now(), report));
+      return canonicalize_(stations, live_(name, c, p, ctl, requestAt, report));
     } finally {
       ctl.received = Date.now();
     }
-  }, ctl.tk_ready && started - (ctl.tk_last || 0) >= 300000);
+  }, ctl.tk_ready, retryTK);
   ctl.received = ctl.received || Date.now();
   ctl.errors = data.errors;
+  // Preserve the last feed's quality gates while it is the only evidence.
+  if (!data.name) return data;
   ctl.truncated = data.stations.length > 80;
   data.stations = data.stations.sort((a, b) =>
     Number(included_(b, c)) - Number(included_(a, c)) || Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
@@ -1707,8 +1740,8 @@ function readPopulation_(ss, c) {
   return new Map([...stations].filter(([id, s]) => s.generation === c.generation));
 }
 
-function measure_(ss, p, c, ctl, started, stations) {
-  const feed = providerData_(c, p, ctl, started, stations);
+function measure_(ss, p, c, ctl, started, stations, retryTK) {
+  const feed = providerData_(c, p, ctl, started, stations, retryTK);
   const now = ctl.received,
     live = feed.stations;
   updateStations_(stations, live, now);
@@ -1748,25 +1781,31 @@ function runCollector_(started) {
   const needsRedaction = ctl.distancesRedacted === undefined || (!c.distanceClasses && !ctl.distancesRedacted);
   const pending = row && (needsRedaction || ctl.sheetRev !== revision() ||
     ctl.exportEnabled !== c.export_json || (c.export_json && ctl.driveRev !== revision()));
+  // A local spacing skip is the only retryable row. Keep its original timestamp
+  // and record a new revision on retry, even if the request crosses a boundary.
+  const retry = same && !row[4] && row[5] === 'tankerkoenig:TK_SPACING' &&
+    c.provider !== 'tankpuls' && c.allow_tk && !!p.getProperty('TANKERKOENIG_KEY') &&
+    ready_(ctl, 'tankerkoenig', Date.now()) && Date.now() - (ctl.tk_last || 0) >= TM.tkSpacing;
   let m;
   try {
-    if (same && !pending) {
+    if (same && !pending && !retry) {
       const inboxEnabled = !!p.getProperty('TM_INBOX_ID');
       if (inboxEnabled) ingest_(ss, c, p, ctl, logs_(ss, c), started);
       if (ctl.queue?.length) historyStep_(ss, c, p, ctl, started);
-      else if (ctl.tk_ready && c.allow_tk && started - (ctl.tk_last || 0) >= 300000) {
+      else if (ctl.tk_ready && c.allow_tk && row[4] && started % TM.step < TM.step - TM.tkSpacing) {
         m = readPopulation_(ss, c);
         const prior = ctl.tk_last;
-        refreshDetail_(m, c, p, ctl, started);
+        const now = Date.now();
+        if (row[0] === Math.floor(now / TM.step)) refreshDetail_(m, c, p, ctl, now);
         if (ctl.tk_last !== prior) writeStations_(ss.getSheetByName('Stations'), m);
       } else if (!inboxEnabled && !ctl.feedback) return;
       saveControl_(ss, ctl);
       return;
     }
     m = readPopulation_(ss, c);
-    if (!same) {
+    if (!same || retry) {
       ctl.phase = 'fetch';
-      row = measure_(ss, p, c, ctl, started, m);
+      row = measure_(ss, p, c, ctl, started, m, retry);
       const expiry = started - 28 * TM.day;
       prune_(snaps, 2, expiry);
       for (const name of ['Forecasts', 'Feedback', 'History']) prune_(ss.getSheetByName(name), 1, expiry);
@@ -1782,7 +1821,7 @@ function runCollector_(started) {
     const logs = inbox || onDuty || ctl.reviewDay !== reviewDay ? logs_(ss, c) : [];
     ingest_(ss, c, p, ctl, logs, Date.now());
     let state;
-    if (same && ctl.sheetRev === revision()) {
+    if (same && !retry && ctl.sheetRev === revision()) {
       state = json_(ss.getSheetByName('State').getRange('A1').getValue(), {});
       if (state.revision !== revision()) fail_('STATE_MISMATCH');
     } else {
@@ -2656,8 +2695,10 @@ function row_(ms, name, stations, errors, c) {
   const l = local_(ms),
     a = stations.filter(s => s.open && validPrice_(s.price));
   const prices = Object.fromEntries(a.map(s => [s.id, s.price]));
+  // The persisted skip doubles as the retry marker. Keep all diagnostics in Control.
+  const failure = errors.includes('tankerkoenig:TK_SPACING') ? 'tankerkoenig:TK_SPACING' : errors[0] || 'NO_PROVIDER';
   return [Math.floor(ms / TM.step), ms, l.day, l.slot, name || '',
-    name ? a.length >= 3 ? 'OK' : 'THIN' : errors[0] || 'NO_PROVIDER',
+    name ? a.length >= 3 ? 'OK' : 'THIN' : failure,
     stations.length, a.length, q_(a.map(s => s.price), .1) ?? '', JSON.stringify(prices), c.generation];
 }
 
@@ -3089,7 +3130,9 @@ function detailDue_(m, now) {
 }
 
 function refreshDetail_(m, c, p, ctl, now) {
-  if (c.provider === 'tankpuls' || !c.allow_tk || !p.getProperty('TANKERKOENIG_KEY') || !ready_(ctl, 'tankerkoenig', now) || now - (ctl.tk_last || 0) < 300000) return;
+  // Leave the next UTC boundary free for the list request, including in auto mode.
+  if (now % TM.step >= TM.step - TM.tkSpacing) return;
+  if (c.provider === 'tankpuls' || !c.allow_tk || !p.getProperty('TANKERKOENIG_KEY') || !ready_(ctl, 'tankerkoenig', now) || now - (ctl.tk_last || 0) < TM.tkSpacing) return;
   const s = detailDue_(m, now);
   if (!s) return;
   s.detail_attempt = now;

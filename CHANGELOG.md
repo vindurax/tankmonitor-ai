@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.3.1 · 16.12.2026
+
+[Update von 2.3.0](docs/INSTALLATION.md#update-von-230-auf-231) · [Prüfbericht](docs/VALIDATION.md)
+
+- Bei fehlender Antwort entfällt der falsche Stationsrückgang. Ein vorhandener Einbruch in der letzten verwendeten Messung bleibt als `PRIOR_COUNT_DROP` wirksam.
+- Bei `NO_FEED` sind eingeschränkte Fenster auf dem letzten passenden OK-Stand unter 45 Minuten möglich. Der Bericht weist Ausfall, Quelle, Alter und Messzeit aus. Kein Preisalarm, kein ABWARTEN und keine zusätzliche Preisbeobachtung. Die Quellentrennung gilt auch für kurzfristige Preisanker.
+- Detailaufrufe geben die letzten fünf Minuten vor der nächsten Liste frei. Lokale Abrufgrenzen erzeugen keine Anbietersperre. Ein reiner Abstandskonflikt der Reserve kann im selben Intervall nachgeholt werden. `BACKOFF_` grenzt bestehende Sperren von neuen Fehlern ab.
+- Schema 5, Datenformat 1 und Generation bleiben erhalten. Optionales `provider.observation`, neue Qualitätsflags und mögliche zweite Versuchszeile beachten. Die Task-Vorlage separat erneuern.
+
 ## 2.3.0 · 13.12.2026
 
 [Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230) · [Prüfstand](docs/VALIDATION.md) · [Historisches Audit](docs/AUDIT-2.2.0.md)

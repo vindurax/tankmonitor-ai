@@ -55,7 +55,9 @@ function detailDue_(m, now) {
 }
 
 function refreshDetail_(m, c, p, ctl, now) {
-  if (c.provider === 'tankpuls' || !c.allow_tk || !p.getProperty('TANKERKOENIG_KEY') || !ready_(ctl, 'tankerkoenig', now) || now - (ctl.tk_last || 0) < 300000) return;
+  // Leave the next UTC boundary free for the list request, including in auto mode.
+  if (now % TM.step >= TM.step - TM.tkSpacing) return;
+  if (c.provider === 'tankpuls' || !c.allow_tk || !p.getProperty('TANKERKOENIG_KEY') || !ready_(ctl, 'tankerkoenig', now) || now - (ctl.tk_last || 0) < TM.tkSpacing) return;
   const s = detailDue_(m, now);
   if (!s) return;
   s.detail_attempt = now;

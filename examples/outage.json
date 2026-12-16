@@ -1,6 +1,6 @@
 {
   "schema": 5,
-  "model": "2.3.0",
+  "model": "2.3.1",
   "revision": "1-1796910300000",
   "asof": "2026-12-10T13:45:00.000Z",
   "delivery": "2026-12-10T14:00:00.000Z",
@@ -34,8 +34,7 @@
   "quality": {
     "grade": "INSUFFICIENT",
     "flags": [
-      "NO_FEED",
-      "STATION_COUNT_DROP"
+      "NO_FEED"
     ],
     "coverage24_pct": 99,
     "price_coverage24_pct": 98,

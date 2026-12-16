@@ -39,8 +39,10 @@ function row_(ms, name, stations, errors, c) {
   const l = local_(ms),
     a = stations.filter(s => s.open && validPrice_(s.price));
   const prices = Object.fromEntries(a.map(s => [s.id, s.price]));
+  // The persisted skip doubles as the retry marker. Keep all diagnostics in Control.
+  const failure = errors.includes('tankerkoenig:TK_SPACING') ? 'tankerkoenig:TK_SPACING' : errors[0] || 'NO_PROVIDER';
   return [Math.floor(ms / TM.step), ms, l.day, l.slot, name || '',
-    name ? a.length >= 3 ? 'OK' : 'THIN' : errors[0] || 'NO_PROVIDER',
+    name ? a.length >= 3 ? 'OK' : 'THIN' : failure,
     stations.length, a.length, q_(a.map(s => s.price), .1) ?? '', JSON.stringify(prices), c.generation];
 }
 

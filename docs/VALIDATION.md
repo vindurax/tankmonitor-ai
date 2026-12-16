@@ -1,4 +1,22 @@
-# Prüfbericht für 2.3.0
+# Prüfbericht für 2.3.1
+
+16. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
+
+**102 von 102 Offline-Tests bestanden.** Die 86 Tests der Ausgangsversion bestanden vor dem Umbau. Die Versionsprüfung im bisherigen Updatetest verwendet jetzt die Paketversion. Von den [16 zusätzlichen Tests](../tests/release-2.3.1.test.js) schlugen auf dem unveränderten Stand 13 fehl, drei Kontrollfälle bestanden bereits.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Ausfall nach OK | Echter Messzeitpunkt in State, Forecast und Rückkanal. Eingeschränkte Fenster, leere Sofortangebote, keine zusätzliche Abdeckung. |
+| Zweite Lücke | Eine Millisekunde vor der Altersgrenze noch zulässig, ab 45 Minuten gesperrt. Der Zustellzeitpunkt zählt mit. |
+| Gegenproben | Schließung, THIN, Ausschlüsse, falsche Stationszeit, abweichender Preis, Quellkonflikt, echte Stationsabnahme und unzureichende Abdeckung umgehen keine Sperren. |
+| Abstand und Wiederanlauf | Mindestabstand vor der Anfrage geprüft. Detailabruf früh zugelassen und spät verschoben. Fehlerzeile bleibt erhalten, kein zweiter Preis bei bereits erfolgreicher Reserve, kein wiederholter Abruf nach Drive-Fehler. |
+| Zeitliche Bewertung | Der nach dem Tasktermin eingegangene Erfolg ersetzt keine rechtzeitig eingefrorene Entscheidung. |
+| Update von 2.3.0 | In der Simulation bleiben Generation, Kontext, ID-Verzeichnis, ein Import, zwei Prognosen, zwei Messungen und die Drive-Datei erhalten. |
+| Build und Beispiele | 45 Editorprüfungen in der Node-VM. Sechs bestehende Beispiele mit aktueller Version, im Ausfall entfällt der Fehlalarm. Neues Beispiel für den letzten Preisstand. Historische Audit-Gegenprobe A–E weiter bestanden. |
+
+Die Tests simulieren Google-Dienste und beide Anbieter. Sie belegen weder ein Deployment noch den Triggertakt, Antwortstatus externer Dienste oder die erreichbare Zahl von Detailabfragen im Betrieb. Im Repository liegen ausschließlich synthetische Testdaten.
+
+## Historischer Prüfstand 2.3.0
 
 13. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
 

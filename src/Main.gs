@@ -83,20 +83,23 @@ function locked_(work, skip = false) {
   }
 }
 
-function providerData_(c, p, ctl, started, stations) {
+function providerData_(c, p, ctl, started, stations, retryTK = false) {
   ctl.tk_ready = !!(c.allow_tk && p.getProperty('TANKERKOENIG_KEY'));
   ctl.received = null;
-  const data = chooseProvider_(c, ctl, started, (name, report) => {
-    if (Date.now() - started > 45000) fail_('HTTP_BUDGET');
-    if (name === 'tankerkoenig' && Date.now() - (ctl.tk_last || 0) < 300000) fail_('TK_SPACING');
+  const data = chooseProvider_(c, ctl, Date.now(), (name, report) => {
+    const requestAt = Date.now();
+    if (requestAt - started > 45000) fail_('HTTP_BUDGET');
+    if (name === 'tankerkoenig' && requestAt - (ctl.tk_last || 0) < TM.tkSpacing) fail_('TK_SPACING');
     try {
-      return canonicalize_(stations, live_(name, c, p, ctl, Date.now(), report));
+      return canonicalize_(stations, live_(name, c, p, ctl, requestAt, report));
     } finally {
       ctl.received = Date.now();
     }
-  }, ctl.tk_ready && started - (ctl.tk_last || 0) >= 300000);
+  }, ctl.tk_ready, retryTK);
   ctl.received = ctl.received || Date.now();
   ctl.errors = data.errors;
+  // Preserve the last feed's quality gates while it is the only evidence.
+  if (!data.name) return data;
   ctl.truncated = data.stations.length > 80;
   data.stations = data.stations.sort((a, b) =>
     Number(included_(b, c)) - Number(included_(a, c)) || Number(confirmed_(b, c)) - Number(confirmed_(a, c)) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 80);
@@ -111,8 +114,8 @@ function readPopulation_(ss, c) {
   return new Map([...stations].filter(([id, s]) => s.generation === c.generation));
 }
 
-function measure_(ss, p, c, ctl, started, stations) {
-  const feed = providerData_(c, p, ctl, started, stations);
+function measure_(ss, p, c, ctl, started, stations, retryTK) {
+  const feed = providerData_(c, p, ctl, started, stations, retryTK);
   const now = ctl.received,
     live = feed.stations;
   updateStations_(stations, live, now);
@@ -152,25 +155,31 @@ function runCollector_(started) {
   const needsRedaction = ctl.distancesRedacted === undefined || (!c.distanceClasses && !ctl.distancesRedacted);
   const pending = row && (needsRedaction || ctl.sheetRev !== revision() ||
     ctl.exportEnabled !== c.export_json || (c.export_json && ctl.driveRev !== revision()));
+  // A local spacing skip is the only retryable row. Keep its original timestamp
+  // and record a new revision on retry, even if the request crosses a boundary.
+  const retry = same && !row[4] && row[5] === 'tankerkoenig:TK_SPACING' &&
+    c.provider !== 'tankpuls' && c.allow_tk && !!p.getProperty('TANKERKOENIG_KEY') &&
+    ready_(ctl, 'tankerkoenig', Date.now()) && Date.now() - (ctl.tk_last || 0) >= TM.tkSpacing;
   let m;
   try {
-    if (same && !pending) {
+    if (same && !pending && !retry) {
       const inboxEnabled = !!p.getProperty('TM_INBOX_ID');
       if (inboxEnabled) ingest_(ss, c, p, ctl, logs_(ss, c), started);
       if (ctl.queue?.length) historyStep_(ss, c, p, ctl, started);
-      else if (ctl.tk_ready && c.allow_tk && started - (ctl.tk_last || 0) >= 300000) {
+      else if (ctl.tk_ready && c.allow_tk && row[4] && started % TM.step < TM.step - TM.tkSpacing) {
         m = readPopulation_(ss, c);
         const prior = ctl.tk_last;
-        refreshDetail_(m, c, p, ctl, started);
+        const now = Date.now();
+        if (row[0] === Math.floor(now / TM.step)) refreshDetail_(m, c, p, ctl, now);
         if (ctl.tk_last !== prior) writeStations_(ss.getSheetByName('Stations'), m);
       } else if (!inboxEnabled && !ctl.feedback) return;
       saveControl_(ss, ctl);
       return;
     }
     m = readPopulation_(ss, c);
-    if (!same) {
+    if (!same || retry) {
       ctl.phase = 'fetch';
-      row = measure_(ss, p, c, ctl, started, m);
+      row = measure_(ss, p, c, ctl, started, m, retry);
       const expiry = started - 28 * TM.day;
       prune_(snaps, 2, expiry);
       for (const name of ['Forecasts', 'Feedback', 'History']) prune_(ss.getSheetByName(name), 1, expiry);
@@ -186,7 +195,7 @@ function runCollector_(started) {
     const logs = inbox || onDuty || ctl.reviewDay !== reviewDay ? logs_(ss, c) : [];
     ingest_(ss, c, p, ctl, logs, Date.now());
     let state;
-    if (same && ctl.sheetRev === revision()) {
+    if (same && !retry && ctl.sheetRev === revision()) {
       state = json_(ss.getSheetByName('State').getRange('A1').getValue(), {});
       if (state.revision !== revision()) fail_('STATE_MISMATCH');
     } else {

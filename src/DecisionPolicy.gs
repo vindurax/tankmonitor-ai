@@ -187,7 +187,7 @@ function option_(plan, x, c, date, key) {
   };
 }
 
-function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null) {
+function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true) {
   const day = local_(delivery).day,
     start = earliest_(delivery, c);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= now));
@@ -198,11 +198,11 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
     unverified: [],
     days_ahead: []
   };
-  if (variant === 'primary') observed_(plan, stations, c, now, delivery);
+  if (variant === 'primary' && showCurrent) observed_(plan, stations, c, now, delivery);
   if (allow && train.length >= 4) {
     const sd = stationDays_(train),
       slope = variant === 'yesterday' ? 0 : trend_(train.slice(-7));
-    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status !== 'THIN');
+    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status === 'OK');
     const models = stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
     plan.slope_ct_day = ct_(slope);
     for (let i = 0; i < 7; i++) {
