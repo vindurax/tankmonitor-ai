@@ -7,7 +7,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js --check && node --test tests/*.test.js",
+    "test": "node scripts/check-inventory.js && node scripts/build.js --check && node --test tests/*.test.js",
     "examples": "node scripts/examples.js",
     "compare": "node scripts/compare.js",
     "berlin": "node scripts/berlin.js"
