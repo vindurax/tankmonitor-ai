@@ -160,7 +160,7 @@ test('stale or public Drive target is not recreated or updated', () => {
   assert.throws(() => e.tick(5), /DRIVE_NOT_PRIVATE/);
   assert.equal(e.f.files.length, 1);
 });
-test('purge old snapshots only', () => {
+test('retain raw snapshots beyond the former 28-day boundary', () => {
   const e = prepared();
   e.tick(0);
   const sh = e.sheet('Snapshots');
@@ -168,8 +168,8 @@ test('purge old snapshots only', () => {
   old[1] -= 29 * 86400000;
   sh.rows.splice(1, 0, old);
   e.tick();
-  assert.equal(sh.getLastRow(), 3);
-  assert.ok(sh.rows[1][1] > old[1]);
+  assert.equal(sh.getLastRow(), 4);
+  assert.deepEqual(sh.rows[1],old);
 });
 test('new region + failing request clears ALL old metrics including hours and NUTS', () => {
   const e = prepared();

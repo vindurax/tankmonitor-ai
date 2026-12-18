@@ -126,7 +126,7 @@ test('task: exact market rule insert precedes self-review and retains the output
   const insert = read('docs/audit-2.2.0/Task-Zusatz-Regelbruch.txt').trimEnd();
   assert.equal(task.split(insert).length,2);
   assert.ok(task.includes(insert+'\n\nNutze evaluation.ai_vs_local'));
-  assert.match(task,/^Tankmonitor 2\.3 /);
+  assert.match(task,/^Tankmonitor 2\.4 /);
   assert.ok(task.includes('Normalerweise bis 100 Wörter, bei erheblichen Risiken oder Wartung bis 150.'));
 });
 

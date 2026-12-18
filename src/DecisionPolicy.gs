@@ -137,7 +137,9 @@ function feasible_(s, c, day, from, end, now, isToday) {
 }
 
 function modelFor_(ds, rs, s, day, area, variant) {
-  const recent = ds.filter(x => x.day >= addDay_(day, -7));
+  const spec = modelSpec_(variant);
+  const recent = windowDays_(ds, day, spec.days);
+  const minPool = spec.legacy ? windowDays_(recent, day, 7) : recent;
   if (variant === 'yesterday') {
     const prev = last_(ds);
     if (!prev || prev.day !== addDay_(day, -1)) return null;
@@ -155,11 +157,11 @@ function modelFor_(ds, rs, s, day, area, variant) {
       })
     };
   }
-  if (recent.length < 4) return null;
+  if (minPool.length < POLICY.minDays) return null;
   const shapes = {};
   const shape = date => {
-    const k = weekDay_(date) >= 5 ? 'weekend' : 'weekday';
-    if (!shapes[k]) shapes[k] = profile_(variant === 'shadow' ? ds : recent, date, area);
+    const k = !spec.calendar ? 'all' : weekDay_(date) >= 5 ? 'weekend' : 'weekday';
+    if (!shapes[k]) shapes[k] = profile_(recent, date, area, spec);
     return shapes[k];
   };
   const anchor = anchor_(recent, rs, s.id, day, shape(day));
@@ -181,13 +183,14 @@ function option_(plan, x, c, date, key) {
     typical_base_eur: [euro_(w.low), euro_(w.high)],
     close: slotStr_(w.close),
     samples: w.n,
+    ...(w.effective!==w.n ? {effective_samples:Math.round(w.effective*100)/100} : {}),
     confirmed: x.confirmed,
     anchor_recent: x.anchor_recent,
-    profile: x.day_specific ? weekDay_(date) >= 5 ? 'weekend' : 'weekday' : 'mixed'
+    profile: x.day_specific ? weekDay_(date) >= 5 ? 'weekend' : 'weekday' : 'neutral'
   };
 }
 
-function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true) {
+function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true, limits = null, trendDays = train) {
   const day = local_(delivery).day,
     start = earliest_(delivery, c);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= now));
@@ -199,12 +202,14 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
     days_ahead: []
   };
   if (variant === 'primary' && showCurrent) observed_(plan, stations, c, now, delivery);
-  if (allow && train.length >= 4) {
-    const sd = stationDays_(train),
-      slope = variant === 'yesterday' ? 0 : trend_(train.slice(-7));
-    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status === 'OK');
-    const models = stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
-    plan.slope_ct_day = ct_(slope);
+  const spec = modelSpec_(variant);
+  const ready = allow && train.length >= (variant === 'yesterday' ? 1 : POLICY.minDays);
+  if (ready || frozen) {
+    const sd = ready ? stationDays_(train) : new Map(),
+      slope = !ready || variant === 'yesterday' ? 0 : trend_(spec.legacy ? train.slice(-7) : windowDays_(trendDays, day, POLICY.trendDays));
+    const anchors = knownAt_(rs, now).filter(r => r.day === day && !r.imported && r.ms >= now - POLICY.anchorMinutes * TM.minute && r.status === 'OK');
+    const models = ready && stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
+    if (ready) plan.slope_ct_day = ct_(slope);
     for (let i = 0; i < 7; i++) {
       const date = addDay_(day, i),
         end = endOfDay_(c, date),
@@ -212,14 +217,14 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
       const candidates = [],
         possible = [];
       if (end > 0) stations.forEach((s, j) => {
-        const m = models[j];
-        const intervals = feasible_(s, c, date, from, end, now, i === 0);
+        const m = ready && models[j];
+        const intervals = limits ? fixedIntervals_(limits[i], j, from, end) : feasible_(s, c, date, from, end, now, i === 0);
         if (!intervals.length) return;
         possible.push([j, ...intervals.flatMap(r => r.slice(0, 2))]);
         if (!m) return;
         const p = m.shape(date);
-        const level = m.level + Math.max(-25, Math.min(25, slope ?? 0)) * .5 * Math.min(i, 2);
-        const find = lower => bestWindow_(p.effects, level, lower, end, t => intervals.find(([lo, hi]) => lo <= t && t <= hi)?.[2] ?? null);
+        const level = m.level + Math.max(-POLICY.maxTrend, Math.min(POLICY.maxTrend, slope ?? 0)) * POLICY.damping * Math.min(i, POLICY.trendHorizon);
+        const find = (lower, ceiling = null) => bestWindow_(p.effects, level, lower, end, t => intervals.find(([lo, hi]) => lo <= t && t <= hi)?.[2] ?? null, ceiling);
         const w = find(from);
         if (w) candidates.push({
           id: s.id,
@@ -234,6 +239,7 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
         });
       });
       if (frozen) frozen.push(possible);
+      if (!ready) continue;
       const best = shortlist_(candidates);
       const options = best.map((x, j) => option_(plan, x, c, date, 'D' + i + (j ? 'B' : 'A')));
       if (i === 0 && best.length && variant === 'primary') {
@@ -242,6 +248,26 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
           ...best[0],
           w
         }, c, date, 'D0R'));
+      }
+      // Compare all stations, including ones outside the cheapest two. Keep
+      // at most one extra option on the first day with a complete window.
+      if (variant === 'primary' && best.length && !plan.next) {
+        const cap = Math.round(best[0].score) + POLICY.nearMilli;
+        let early = null;
+        for (const x of candidates) {
+          if (x.confirmed !== best[0].confirmed || Math.round(x.score) > cap) continue;
+          const w = x.find(from, cap);
+          if (w && (!early || w.t < early.w.t || w.t === early.w.t && w.score < early.w.score))
+            early = {...x,w};
+        }
+        if (early) {
+          let o = options.find(o => plan.directory[o.ref].id === early.id && o.window[0] === slotStr_(early.w.t));
+          if (!o) {
+            o = option_(plan, early, c, date, 'D' + i + 'N');
+            options.push(o);
+          }
+          plan.next = o.key;
+        }
       }
       plan.days_ahead.push({
         date,

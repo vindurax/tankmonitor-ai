@@ -9,18 +9,29 @@ function warnings_(good, latest, stations, days, c, now) {
   if (stations.some(s => s.tp_id && !s.seen_ts)) flags.push('SOURCE_TIME_UNKNOWN');
   const day = local_(now).day;
   const current = good.filter(r => r.day === day);
-  const residual = [];
-  for (const r of current) {
-    const past = days.filter(d => d.slots.has(r.slot)).map(d => d.slots.get(r.slot).p10 - d.level);
-    if (past.length >= 3) residual.push(r.p10 - med_(past));
-  }
-  if (residual.length >= 12) {
-    const level = med_(residual);
-    if (q_(residual.map(x => Math.abs(x - level)), .75) >= 18) flags.push('PROFILE_UNSTABLE');
+  // Compare within stations before aggregation. Changes in the composition
+  // of the cross-sectional 10th percentile are not evidence of instability.
+  if(current.length>=POLICY.residualSlots && days.length>=POLICY.minDays) {
+    const residual=new Map();
+    for(const [id,ds] of stationDays_(days)) {
+      if(ds.length<POLICY.minDays) continue;
+      const shape=profile_(ds,day,c.area);
+      const points=[];
+      for(const r of current) if(shape.effects.has(r.slot) && validPrice_(r.prices[id]))
+        points.push([r.slot,r.prices[id]-shape.effects.get(r.slot).mid]);
+      if(points.length<POLICY.residualSlots) continue;
+      const center=med_(points.map(x=>x[1]));
+      for(const [t,p] of points) {
+        if(!residual.has(t)) residual.set(t,[]);
+        residual.get(t).push(p-center);
+      }
+    }
+    const shifts=[...residual.values()].filter(a=>a.length>=POLICY.commonStations).map(a=>Math.abs(med_(a)));
+    if(shifts.length>=POLICY.residualSlots && q_(shifts,.75)>=POLICY.unstable) flags.push('PROFILE_UNSTABLE');
   }
   if (latest?.provider && ['OK', 'THIN'].includes(latest.status)) {
     const typical = med_(days.filter(d => d.slots.has(latest.slot)).map(d => d.slots.get(latest.slot).open));
-    if (typical !== null && latest.open < .65 * typical) flags.push('STATION_COUNT_DROP');
+    if (typical !== null && latest.open < POLICY.countRatio * typical) flags.push('STATION_COUNT_DROP');
   }
   const recent = good.filter(r => r.ms > now - TM.day && r.slot >= c.tank_from * 60 && r.slot < c.tank_to * 60);
   if (recent.length >= 40 && last_(recent).ms - recent[0].ms >= 12 * 3600000) {
@@ -89,24 +100,24 @@ function analysis_(rows, stations, c, now, ctl, delivery = now, population = sta
       (!latest?.provider && delivery - fetched.ms >= TM.maxAge)) flags.push('STALE');
   if (!latest?.provider) flags.push('NO_FEED');
   else if (latest.status !== 'OK') flags.push('THIN');
-  if (coverage.fetch < 85) flags.push('LOW_COVERAGE');
-  if (coverage.prices < 85) flags.push('LOW_PRICE_DENSITY');
+  if (coverage.fetch < POLICY.fullCoverage) flags.push('LOW_COVERAGE');
+  if (coverage.prices < POLICY.fullCoverage) flags.push('LOW_PRICE_DENSITY');
   if (ctl.key_warning) flags.push(ctl.key_warning);
   if (ctl.truncated) flags.push('NEAREST_ONLY');
   if (ctl.regionConflict) flags.push('REGION_CONFLICT');
   if (good && sourceDiff_(usable[usable.length - 2], good)) ctl.mismatch = good.ms;
-  const separate = ctl.mismatch && now - ctl.mismatch < 28 * TM.day;
+  const separate = ctl.mismatch && now - ctl.mismatch < POLICY.comparisonDays * TM.day;
   if (separate) flags.push(now - ctl.mismatch < TM.day ? 'SOURCE_MISMATCH' : 'SOURCE_SEPARATED');
   const inputs = separate ? rows.filter(r => r.provider === fetched?.provider) : rows;
-  const days = dayProfiles_(inputs, c, today).filter(d => !c.extra_closed_dates?.includes(d.day));
-  const adapt = adaptive_(days, ctl.profile_since, today, c.area);
-  ctl.profile_since = adapt.since;
-  if (adapt.reset) {
-    flags.push('PROFILE_RESET');
-    ctl.regional = null;
-  }
-  const extended = days.filter(d => d.day >= addDay_(today, -28) && (!adapt.since || d.day >= adapt.since));
-  if (adapt.train.length < 4) flags.push('WARMUP');
+  const days = dayProfiles_(inputs,c,today);
+  const adapt = adaptive_(days,null,today);
+  ctl.profile_since = null;
+  if (adapt.signal.status==='CONFIRMED' && (!ctl.comparisonSince ||
+      dayNum_(adapt.signal.from)-dayNum_(ctl.comparisonSince)>=POLICY.reference+POLICY.confirm))
+    ctl.comparisonSince=adapt.signal.from;
+  if (['SUSPECT','CONFIRMED'].includes(adapt.signal.status)) flags.push('SHAPE_'+adapt.signal.status);
+  const extended = windowDays_(days,today,POLICY.comparisonDays);
+  if (adapt.train.length < POLICY.minDays) flags.push('WARMUP');
   const imported = adapt.train.some(d => [...d.slots.values()].some(r => r.imported));
   if (imported) flags.push('RECONSTRUCTED');
   if (ctl.historyStatus?.last_error) flags.push('HISTORY_PARTIAL');
@@ -116,21 +127,31 @@ function analysis_(rows, stations, c, now, ctl, delivery = now, population = sta
   if (reused) flags.push('LAST_OBSERVATION');
   const shadow = shadowHistory_(days, today, c.area, ctl.shadow_since);
   ctl.shadow_since = shadow.since;
-  const diag = diagnostic_(extended, c.area);
-  if (diag.days >= 2 && diag.n >= 100 && (diag.mae_ct > 5 || diag.mae_ct > 3 && diag.mae_ct > 1.5 * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
+  // Rebuild expensive day-level diagnostics only for a new completed sample.
+  const key=JSON.stringify([TM.version,today,c.tank_from,c.tank_to,c.fuel,c.excluded_station_ids,
+    c.unavailable_98_ids,separate && fetched?.provider,days.map(d=>[d.day,d.slots.size,
+      Math.max(...[...d.slots.values()].map(r=>r.available??r.ms))])]);
+  if(ctl.diagnostics?.key!==key) ctl.diagnostics={key,
+    value:diagnostic_(days,c.area,modelSpec_('primary'),today)};
+  const diag=ctl.diagnostics.value;
+  if (diag.days >= POLICY.errorDays && diag.n >= POLICY.errorPairs && (diag.mae_ct > POLICY.highError || diag.mae_ct > POLICY.relativeFloor && diag.mae_ct > POLICY.relativeFactor * diag.naive_mae_ct)) flags.push('MODEL_ERROR_HIGH');
   const observed = (!!latest?.provider || reused) && !flags.includes('STALE');
-  const blocked = ['PRIOR_COUNT_DROP', 'THIN', 'PROFILE_UNSTABLE', 'SOURCE_MISMATCH', 'FEED_STATIC', 'STATION_COUNT_DROP', 'MODEL_ERROR_HIGH', 'WARMUP', 'REGION_CONFLICT'];
-  const allow = observed && !flags.some(x => blocked.includes(x)) && (minimum >= 80 || imported);
-  const grade = !allow ? 'INSUFFICIENT' : reused || imported || minimum < 85 ? 'LIMITED' : 'READY';
+  const blocked = ['PRIOR_COUNT_DROP','THIN','SOURCE_MISMATCH','FEED_STATIC','STATION_COUNT_DROP','WARMUP','REGION_CONFLICT'];
+  const uncertain = flags.includes('MODEL_ERROR_HIGH') || flags.includes('PROFILE_UNSTABLE');
+  const canCompare = observed && !flags.some(x => x!=='WARMUP' && blocked.includes(x)) && (minimum>=POLICY.minCoverage || imported);
+  const allow = canCompare && !flags.includes('WARMUP');
+  const grade = !allow ? 'INSUFFICIENT' : uncertain || reused || imported || minimum < POLICY.fullCoverage ? 'LIMITED' : 'READY';
   return {
     adapt,
     inputs,
+    extended,
     shadow,
     diag,
     observed,
     stations,
     reused,
     allow,
+    canCompare,
     latest,
     fetched,
     good,
@@ -154,6 +175,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const {
     adapt,
     inputs,
+    extended,
     shadow,
     latest,
     stations,
@@ -162,12 +184,23 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   // Outcomes are closed on the next local day. Never recompute historical choices from current stations.
   const reviewDay = local_(cutoff).day;
   if (ctl.reviewDay !== reviewDay || !ctl.review) {
-    ctl.review = evaluate_(logs.filter(f => f.day < reviewDay), raw, cutoff, feedback);
+    const lower=addDay_(reviewDay,-POLICY.evaluationDays);
+    const complete=logs.filter(f=>f.day<reviewDay && f.day>=lower && f.available<=cutoff);
+    ctl.review = evaluate_(complete,raw,cutoff,feedback.filter(v=>v.ms<=cutoff));
+    // Keep historical performance visible but never calibrate the new model on old picks.
+    const currentLogs=latestIssues_(complete.filter(f=>f.version===TM.version),cutoff);
+    const outcomes=indexOutcomes_(raw);
+    const scores=[];
+    for(const f of currentLogs) {
+      const o=result_(f.primary,'D0A',outcomes,f);
+      if(o?.confirmed) scores.push({...o,day:f.day,best:oracle_(outcomes.get(f.day),f,0,true)});
+    }
+    ctl.review.current_d0=slotSummary_(scores);
     ctl.reviewDay = reviewDay;
   }
   const evaluation = ctl.review;
-  const hist = dayProfiles_(rs.filter(r => !r.imported && (!adapt.since || r.day >= adapt.since)), c, local_(cutoff).day);
-  const cacheKey = JSON.stringify([reviewDay, adapt.since, hist.length, c.task_times, c.wait_ct,
+  const hist = windowDays_(dayProfiles_(rs.filter(r => !r.imported),c,reviewDay),reviewDay,POLICY.scheduleDays);
+  const cacheKey = JSON.stringify([reviewDay, hist.length, c.task_times, c.wait_ct,
     c.tank_from, c.tank_to, c.excluded_station_ids, c.fuel === 'super_plus' && c.unavailable_98_ids]);
   if (ctl.scheduleKey !== cacheKey) {
     ctl.schedule = scheduleAdvice_(hist, c);
@@ -180,14 +213,24 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   const eligible = [];
   const basis = a.reused ? a.fetched : latest;
   const nowLive = a.observed && delivery - basis.ms <= TM.maxAge ? stations : [];
-  const base = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', eligible, !a.reused);
-  const d = evaluation.horizon[0];
-  const noise = d.days >= 5 ? d.mae_ct : a.diag.mae_ct;
-  if (d.days >= 5 && (d.regret_ct > 5 || d.missing_pct > 40)) {
+  const base = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'primary', task ? eligible : null, !a.reused, null, extended);
+  const d = evaluation.current_d0 || {days:0};
+  const noise = d.days >= POLICY.calibrationDays ? d.mae_ct : a.diag.mae_ct;
+  if (d.days >= POLICY.calibrationDays && (d.regret_ct > POLICY.highError || d.missing_pct > POLICY.highMissing)) {
     quality.flags.push('DECISION_ERROR_HIGH');
     if (quality.grade === 'READY') quality.grade = 'LIMITED';
   }
   const decision = choose_(base.days_ahead, c, quality.grade, noise);
+  const options=flatten_(base);
+  const currentPrice=base.current.find(o=>o.confirmed);
+  const delta=key=>{
+    const option=options.find(o=>o.key===key);
+    return currentPrice && option?.confirmed ? ct_(Math.round(currentPrice.observed_base_eur*1000)-option.score_milli) : null;
+  };
+  decision.next=base.next||null;
+  decision.vs_now_ct=delta(decision.pick);
+  decision.next_vs_now_ct=delta(decision.next);
+  delete base.next;
   if (!decision.pick && base.current.length) decision.reason = 'OBSERVATIONS_ONLY';
   const revision = String(ctl.generation || 1) + '-' + (latest?.ms || cutoff);
   const source = rs.some(r => r.provider === 'tankerkoenig') ? TM.sourceTK + (rs.some(r => r.provider === 'tankpuls') ? ' · zusätzlich TankPuls https://tankpuls.de/' : '') : TM.sourceTP;
@@ -223,6 +266,7 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
     decision,
     station_plan: base,
     profile_since: adapt.since,
+    shape:adapt.signal,
     profile_from: adapt.train[0]?.day || null,
     stats: {
       open: basis?.open ?? 0,
@@ -233,7 +277,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
       ...evaluation,
       slot_diagnostic: a.diag,
       shadow_days: shadow.train.length,
-      shadow_since: shadow.since
+      shadow_since: shadow.since,
+      comparison_since:ctl.comparisonSince||null
     },
     schedule_advice: ctl.schedule,
     regional: ctl.regional || null,
@@ -246,8 +291,8 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
   };
   let forecast = null;
   if (task && latest) {
-    const alt = plan_(inputs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow');
-    const naive = plan_(inputs, adapt.train, nowLive, c, cutoff, a.allow, delivery, 'yesterday');
+    const alt = plan_(inputs, shadow.train, nowLive, c, cutoff, a.allow, delivery, 'shadow', null, false, eligible);
+    const naive = plan_(inputs, adapt.train, nowLive, c, cutoff, a.canCompare, delivery, 'yesterday', null, false, eligible);
     const shadowChoice = choose_(alt.days_ahead, c, quality.grade, noise);
     const yesterdayChoice = choose_(naive.days_ahead, c, quality.grade, noise);
     forecast = {
@@ -263,6 +308,9 @@ function build_(c, rows, live, cutoff, delivery, ctl, logs, feedback, population
       grade: quality.grade,
       meta: stations.map(s => [s.id, confirmed_(s, c), s.distance_m ?? null]),
       eligible,
+      spot: a.reused ? null : spotBook_(eligible,stations,c,earliest_(delivery,c)),
+      contenders: cutoff<=nominal ? comparisonBooks_(extended,inputs,nowLive,c,cutoff,delivery,eligible,
+        quality,noise,ctl.comparisonSince,a.canCompare) : {},
       primary: compactPlan_(base, stations, decision),
       shadow: compactPlan_(alt, stations, shadowChoice),
       naive: compactPlan_(naive, stations, yesterdayChoice)
@@ -705,7 +753,7 @@ function sizeCheck_(s) {
 // ----- Config.gs -----
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.3.1', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
+  version: '2.4.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 57,
   minute: 60000, step: 900000, tkSpacing: 300000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',
@@ -859,9 +907,10 @@ function scheduleText_(state) {
 
 function board_(ss,s) {
   const options=flatten_(s.station_plan), chosen=options.find(o=>o.key===s.decision.pick);
-  const alt=chosen && options.find(o=>o.date===chosen.date && o.ref!==chosen.ref);
+  const alt=chosen && options.find(o=>o.date===chosen.date && o.ref!==chosen.ref && !o.key.endsWith('N'));
+  const next=options.find(o=>o.key===s.decision.next);
   const repl=options.find(o=>o.key==='D0R');
-  const ev=s.evaluation, stats=ev.decisions;
+  const ev=s.evaluation, stats=ev.economics?.verified||ev.decisions;
   const stamp=iso=>iso ? Utilities.formatDate(new Date(iso),TM.tz,'dd.MM.yyyy HH:mm')+' Uhr' : '–';
   const model=s.settings.fuel==='super_plus' ? 'ROZ 98 geschätzt aus E5 + '+fmtCt_(s.settings.offset_eur*100)
     : s.settings.base.toUpperCase();
@@ -882,9 +931,9 @@ function board_(ss,s) {
     ['Lokales Urteil',s.decision.action.replace(/_/g,' ')+'   ·   '+(reasons[s.decision.reason] || s.decision.reason)],
     ['Planfenster',describe_(s,chosen)],
     ['Andere Station',describe_(s,alt)],
-    ['Später heute',describe_(s,repl)],
+    next && next!==chosen ? ['Früher günstig',describe_(s,next)] : ['Später heute',describe_(s,repl)],
     ['Beobachtet',previous ? 'Abruf ausgefallen · eingeschränkte Datenbasis · vor der Fahrt neu prüfen' : describe_(s,s.station_plan.current[0])],
-    ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
+    ['Preisvergleich','Jetzt minus Plan '+fmtCt_(s.decision.vs_now_ct)+' · Heute minus später '+fmtCt_(s.decision.advantage_ct)],
     [previous ? 'LETZTER PREISSTAND' : 'DATENSTAND',basis+stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
     ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
@@ -892,9 +941,9 @@ function board_(ss,s) {
     ['Aufwärmphase',s.history_status ? 'Import offen '+s.history_status.remaining+' · übersprungen '+s.history_status.skipped : 'Lokale Messreihe'],
     ['Quelle',s.source],
     ['AUSWERTUNG',stats.n+' Entscheidungen aus '+stats.days+' Tagen   ·   '+stats.missing+' nicht prüfbar'],
-    ['Mehrpreis im Rückblick',fmtCt_(stats.regret_ct)+'   ·   gegenüber heute '+fmtCt_(ev.vs_today.delta_ct)],
+    ['Mehrpreis im Rückblick',fmtCt_(stats.regret_ct)+' · 50 l '+(stats.euro ? stats.euro[1].toFixed(2).replace('.',',')+' €' : '–')+' · Verfügbarkeit '+(ev.availability_pct??'–')+' %'],
     ['Vergleichsmodell C',fmtCt_(ev.shadow_vs_primary.delta_ct)+' zum Basismodell   ·   '+ev.shadow_vs_primary.days+' Zieltage'],
-    ['Hinweis','Negative Differenz bedeutet günstiger. Preise und Öffnungszeiten vor der Fahrt prüfen.']
+    ['Hinweis','Positiver Preisvergleich bedeutet einen Vorteil für die spätere Option. Vor Abfahrt neu prüfen.']
   ];
   ss.getSheetByName('Dashboard').getRange(1,1,lines.length,2).setValues(lines.map(r=>r.map(safe_)));
 }
@@ -1039,7 +1088,9 @@ function feasible_(s, c, day, from, end, now, isToday) {
 }
 
 function modelFor_(ds, rs, s, day, area, variant) {
-  const recent = ds.filter(x => x.day >= addDay_(day, -7));
+  const spec = modelSpec_(variant);
+  const recent = windowDays_(ds, day, spec.days);
+  const minPool = spec.legacy ? windowDays_(recent, day, 7) : recent;
   if (variant === 'yesterday') {
     const prev = last_(ds);
     if (!prev || prev.day !== addDay_(day, -1)) return null;
@@ -1057,11 +1108,11 @@ function modelFor_(ds, rs, s, day, area, variant) {
       })
     };
   }
-  if (recent.length < 4) return null;
+  if (minPool.length < POLICY.minDays) return null;
   const shapes = {};
   const shape = date => {
-    const k = weekDay_(date) >= 5 ? 'weekend' : 'weekday';
-    if (!shapes[k]) shapes[k] = profile_(variant === 'shadow' ? ds : recent, date, area);
+    const k = !spec.calendar ? 'all' : weekDay_(date) >= 5 ? 'weekend' : 'weekday';
+    if (!shapes[k]) shapes[k] = profile_(recent, date, area, spec);
     return shapes[k];
   };
   const anchor = anchor_(recent, rs, s.id, day, shape(day));
@@ -1083,13 +1134,14 @@ function option_(plan, x, c, date, key) {
     typical_base_eur: [euro_(w.low), euro_(w.high)],
     close: slotStr_(w.close),
     samples: w.n,
+    ...(w.effective!==w.n ? {effective_samples:Math.round(w.effective*100)/100} : {}),
     confirmed: x.confirmed,
     anchor_recent: x.anchor_recent,
-    profile: x.day_specific ? weekDay_(date) >= 5 ? 'weekend' : 'weekday' : 'mixed'
+    profile: x.day_specific ? weekDay_(date) >= 5 ? 'weekend' : 'weekday' : 'neutral'
   };
 }
 
-function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true) {
+function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primary', frozen = null, showCurrent = true, limits = null, trendDays = train) {
   const day = local_(delivery).day,
     start = earliest_(delivery, c);
   const stations = live.filter(s => included_(s, c) && s.name && s.address && (!s.seen || s.seen <= now));
@@ -1101,12 +1153,14 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
     days_ahead: []
   };
   if (variant === 'primary' && showCurrent) observed_(plan, stations, c, now, delivery);
-  if (allow && train.length >= 4) {
-    const sd = stationDays_(train),
-      slope = variant === 'yesterday' ? 0 : trend_(train.slice(-7));
-    const anchors = knownAt_(rs, now).filter(r => r.day === day && r.ms >= now - 3600000 && r.status === 'OK');
-    const models = stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
-    plan.slope_ct_day = ct_(slope);
+  const spec = modelSpec_(variant);
+  const ready = allow && train.length >= (variant === 'yesterday' ? 1 : POLICY.minDays);
+  if (ready || frozen) {
+    const sd = ready ? stationDays_(train) : new Map(),
+      slope = !ready || variant === 'yesterday' ? 0 : trend_(spec.legacy ? train.slice(-7) : windowDays_(trendDays, day, POLICY.trendDays));
+    const anchors = knownAt_(rs, now).filter(r => r.day === day && !r.imported && r.ms >= now - POLICY.anchorMinutes * TM.minute && r.status === 'OK');
+    const models = ready && stations.map(s => modelFor_(sd.get(s.id) || [], anchors, s, day, s.area || c.area, variant));
+    if (ready) plan.slope_ct_day = ct_(slope);
     for (let i = 0; i < 7; i++) {
       const date = addDay_(day, i),
         end = endOfDay_(c, date),
@@ -1114,14 +1168,14 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
       const candidates = [],
         possible = [];
       if (end > 0) stations.forEach((s, j) => {
-        const m = models[j];
-        const intervals = feasible_(s, c, date, from, end, now, i === 0);
+        const m = ready && models[j];
+        const intervals = limits ? fixedIntervals_(limits[i], j, from, end) : feasible_(s, c, date, from, end, now, i === 0);
         if (!intervals.length) return;
         possible.push([j, ...intervals.flatMap(r => r.slice(0, 2))]);
         if (!m) return;
         const p = m.shape(date);
-        const level = m.level + Math.max(-25, Math.min(25, slope ?? 0)) * .5 * Math.min(i, 2);
-        const find = lower => bestWindow_(p.effects, level, lower, end, t => intervals.find(([lo, hi]) => lo <= t && t <= hi)?.[2] ?? null);
+        const level = m.level + Math.max(-POLICY.maxTrend, Math.min(POLICY.maxTrend, slope ?? 0)) * POLICY.damping * Math.min(i, POLICY.trendHorizon);
+        const find = (lower, ceiling = null) => bestWindow_(p.effects, level, lower, end, t => intervals.find(([lo, hi]) => lo <= t && t <= hi)?.[2] ?? null, ceiling);
         const w = find(from);
         if (w) candidates.push({
           id: s.id,
@@ -1136,6 +1190,7 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
         });
       });
       if (frozen) frozen.push(possible);
+      if (!ready) continue;
       const best = shortlist_(candidates);
       const options = best.map((x, j) => option_(plan, x, c, date, 'D' + i + (j ? 'B' : 'A')));
       if (i === 0 && best.length && variant === 'primary') {
@@ -1144,6 +1199,26 @@ function plan_(rs, train, live, c, now, allow, delivery = now, variant = 'primar
           ...best[0],
           w
         }, c, date, 'D0R'));
+      }
+      // Compare all stations, including ones outside the cheapest two. Keep
+      // at most one extra option on the first day with a complete window.
+      if (variant === 'primary' && best.length && !plan.next) {
+        const cap = Math.round(best[0].score) + POLICY.nearMilli;
+        let early = null;
+        for (const x of candidates) {
+          if (x.confirmed !== best[0].confirmed || Math.round(x.score) > cap) continue;
+          const w = x.find(from, cap);
+          if (w && (!early || w.t < early.w.t || w.t === early.w.t && w.score < early.w.score))
+            early = {...x,w};
+        }
+        if (early) {
+          let o = options.find(o => plan.directory[o.ref].id === early.id && o.window[0] === slotStr_(early.w.t));
+          if (!o) {
+            o = option_(plan, early, c, date, 'D' + i + 'N');
+            options.push(o);
+          }
+          plan.next = o.key;
+        }
       }
       plan.days_ahead.push({
         date,
@@ -1174,36 +1249,165 @@ function compactPlan_(plan, stations, choice) {
   };
 }
 
+// ----- Economics.gs -----
+/** Freeze the feasible set once per issue. Compare identical stations and
+ * complete hours, separately for verified and conditional choices. */
+function frontier_(f, outcomes, confirmed) {
+  const limits=f.eligible;
+  const byTime=new Map(), daily=[], dates=[];
+  let opportunities=0, measured=0;
+  for (let i=0;i<limits.length;i++) {
+    const date=addDay_(f.day,i), slots=outcomes.get(date);
+    let best=null, allowed=false;
+    for(const [j,...ranges] of limits[i]) {
+      if(confirmed && !f.meta[j][1]) continue;
+      for(let k=0;k<ranges.length;k+=2) for(let t=ranges[k];t<=ranges[k+1];t+=15) {
+        allowed=true;
+        opportunities++;
+        const p=realized_(slots,f.meta[j][0],t);
+        if(p===null) continue;
+        measured++;
+        best=best===null?p:Math.min(p,best);
+        const key=i*1440+t;
+        if(!byTime.has(key)||byTime.get(key)>p) byTime.set(key,p);
+      }
+    }
+    if(allowed) { daily[i]=best; dates.push(date); }
+  }
+  const visible=daily.filter(x=>x!==undefined);
+  return {daily,byTime,dates,opportunities,measured,
+    best:visible.length && visible.every(Number.isFinite)?Math.min(...visible):null};
+}
+
+function economicCase_(f, book, outcomes, frontier, today, sameDay=false) {
+  const key=sameDay?'D0A':book?.pick;
+  const pick=result_(book,key,outcomes,f);
+  if(!pick) return null;
+  const end=sameDay?f.day:last_(frontier.dates);
+  if(!end || end>=today) return null;
+  const t=book.picks[key][1];
+  const now=result_(book,'D0A',outcomes,f);
+  const later=frontier.daily.slice(1).filter(Number.isFinite);
+  const best=sameDay?frontier.daily[0]:frontier.best;
+  const sameTime=frontier.byTime.get(1440*pick.i+t);
+  const comparable=now?.confirmed===pick.confirmed && now.actual!=null && pick.actual!=null;
+  return {...pick,day:f.day,best, action:book.action, t,
+    station:book.picks[key][0],at_time:sameTime,
+    wrong_wait: !sameDay && book.action==='ABWARTEN' && comparable ? pick.actual>now.actual : null,
+    wrong_today: !sameDay && book.action==='TANKEN' && pick.i===0 && later.length &&
+      pick.actual!==null && best!=null ? pick.actual>Math.min(...later) : null};
+}
+
+function decisionStats_(cases) {
+  const valid=cases.filter(x=>x.actual!=null && x.best!=null);
+  const fraction=(values,pred)=>values.length?Math.round(100*values.filter(pred).length/values.length):null;
+  const count=key=>({wrong:valid.filter(x=>x[key]===true).length,n:valid.filter(x=>x[key]!=null).length});
+  return {...slotSummary_(cases),
+    cheap_pct:fraction(valid,x=>x.actual-x.best<=POLICY.nearMilli),
+    time_hit_pct:fraction(valid,x=>x.at_time===x.best),
+    station_hit_pct:fraction(valid,x=>x.actual===x.at_time),
+    wrong_wait:count('wrong_wait'), wrong_today:count('wrong_today')};
+}
+
+function economicReview_(selected, outcomes, today) {
+  const cases=[], conditional=[], candidates={}, observed=[], waitSpot=[];
+  let changed=0, paired=0, measured=0, opportunities=0;
+  for(const f of selected) {
+    const frontiers=new Map();
+    const score=(book,d0=false)=>{
+      const key=d0?'D0A':book?.pick;
+      if(!book?.picks?.[key]) return null;
+      const verified=f.meta[book.picks[key][0]][1];
+      if(!frontiers.has(verified)) frontiers.set(verified,frontier_(f,outcomes,verified));
+      const frontier=frontiers.get(verified);
+      const item=economicCase_(f,book,outcomes,frontier,today,d0);
+      if(item && !d0 && book===f.primary && verified) {
+        measured+=frontier.measured; opportunities+=frontier.opportunities;
+      }
+      return item;
+    };
+    const main=score(f.primary), first=f.contenders ? score(f.primary,true) : null;
+    if(main) (main.confirmed?cases:conditional).push(main);
+    if(main?.confirmed && main.actual!=null && main.best!=null && f.spot) {
+      const ref=score(f.spot);
+      if(ref?.confirmed && ref.actual!=null) {
+        observed.push({day:f.day,a:main.actual,b:ref.actual});
+        if(main.action==='ABWARTEN') waitSpot.push(main.actual>ref.actual);
+      }
+    }
+    const alternatives={...f.contenders};
+    if(f.contenders && f.naive) alternatives.yesterday=f.naive;
+    for (const [k,v] of Object.entries(alternatives)) {
+      const row=candidates[k]||(candidates[k]={issues:0,choices:0,d0:[],paired:[],changed:0,settled:[]});
+      row.issues++;
+      if(v.pick && f.meta[v.picks[v.pick][0]][1]) row.choices++;
+      const x=score(v,true), y=score(v);
+      if(x?.confirmed) row.d0.push(x);
+      if(y?.confirmed) row.settled.push(y);
+      if(first?.confirmed && x?.confirmed && first.actual!=null && x.actual!=null) {
+        row.paired.push({day:f.day,a:x.actual,b:first.actual});
+        if(x.t!==first.t || x.station!==first.station) row.changed++;
+      }
+    }
+    if(f.primary?.pick && f.shadow?.pick) {
+      paired++;
+      if(f.primary.action!==f.shadow.action) changed++;
+    }
+  }
+  return {verified:decisionStats_(cases),conditional:conditional.length?decisionStats_(conditional):null,
+    observed_windows:measured,eligible_windows:opportunities,vs_spot:paired_(observed),
+    wrong_wait_vs_spot:{wrong:waitSpot.filter(Boolean).length,n:waitSpot.length},
+    shadow_action_changes:changed,shadow_action_pairs:paired,
+    contenders:Object.fromEntries(Object.entries(candidates).map(([k,r])=>[k,{
+      issues:r.issues,choices:r.choices,changed:r.changed,vs_primary:paired_(r.paired),
+      today:slotSummary_(r.d0),decisions:slotSummary_(r.settled)
+    }]))};
+}
+
+// Earliest feasible *hour*, ranked by the latest price then distance.
+// This is an observable comparator, not a promise to buy at the spot price.
+function spotBook_(eligible, stations, c, firstStart) {
+  const a=[];
+  for(const [j,start] of eligible[0]||[]) {
+    const s=stations[j];
+    if(start!==firstStart || !s.open || !validPrice_(s.price) || !confirmed_(s,c)) continue;
+    a.push({j,start,p:s.price,d:s.distance_m??1e9});
+  }
+  a.sort((a,b)=>a.start-b.start||a.p-b.p||a.d-b.d);
+  const x=a[0];
+  return x?{pick:'D0A',action:'SPOT',picks:{D0A:[x.j,x.start,x.p]}}:null;
+}
+
 // ----- Evaluation.gs -----
 /** A supplementary station/slot diagnostic, independent of the frozen decision scores. */
 
-function diagnostic_(days, area) {
-  const err = [],
-    naive = [];
-  let evaluated = 0;
-  for (let i = Math.max(4, days.length - 3); i < days.length; i++) {
-    const target = days[i],
-      before = err.length;
-    const past = days.slice(0, i).filter(d => dayNum_(target.day) - dayNum_(d.day) <= 7);
-    for (const [id, ds] of stationDays_(past)) {
-      const prev = last_(ds);
-      if (ds.length < 4 || prev.day !== addDay_(target.day, -1)) continue;
-      const p = profile_(ds, target.day, area);
-      for (const [t, r] of target.slots) {
-        const actual = r.prices[id];
-        if (!validPrice_(actual) || !p.effects.has(t) || !prev.slots.has(t)) continue;
-        err.push(Math.abs(actual - prev.level - p.effects.get(t).mid));
-        naive.push(Math.abs(actual - prev.slots.get(t)));
+// An origin at the beginning of each target day. Use only inputs already
+// received at that origin. Imported prices are never diagnostic outcomes.
+function diagnostic_(days, area, spec = modelSpec_('primary'), today = null) {
+  const err=[], naive=[];
+  let evaluated=0;
+  if (!days.length) return {days:0,n:0,mae_ct:null,naive_mae_ct:null};
+  const reference=today || addDay_(last_(days).day,1);
+  const stations=stationDays_(days);
+  const available=new Map(days.map(d=>[d.day,Math.max(...[...d.slots.values()].map(r=>r.available??r.ms??0))]));
+  for (const target of windowDays_(days,reference,POLICY.diagnosticDays)) {
+    if ([...target.slots.values()].every(r=>r.imported)) continue;
+    const before=err.length, origin=timeOn_(target.day,0);
+    for(const [id,series] of stations) {
+      const ds=windowDays_(series,target.day,spec.days).filter(x=>available.get(x.day)<=origin);
+      const prev=last_(ds);
+      if(ds.length<POLICY.minDays || prev.day!==addDay_(target.day,-1)) continue;
+      const p=profile_(ds,target.day,area,spec);
+      for(const [t,r] of target.slots) {
+        const actual=r.prices[id];
+        if (r.imported || !validPrice_(actual) || !p.effects.has(t) || !prev.slots.has(t)) continue;
+        err.push(Math.abs(actual-prev.level-p.effects.get(t).mid));
+        naive.push(Math.abs(actual-prev.slots.get(t)));
       }
     }
-    if (err.length > before) evaluated++;
+    if(err.length>before) evaluated++;
   }
-  return {
-    days: evaluated,
-    n: err.length,
-    mae_ct: ct_(mean_(err)),
-    naive_mae_ct: ct_(mean_(naive))
-  };
+  return {days:evaluated,n:err.length,mae_ct:ct_(mean_(err)),naive_mae_ct:ct_(mean_(naive))};
 }
 
 function indexOutcomes_(rs) {
@@ -1213,10 +1417,23 @@ function indexOutcomes_(rs) {
     if (!out.has(r.day)) out.set(r.day, new Map());
     out.get(r.day).set(r.slot, r.prices);
   }
+  // These day maps are immutable for this evaluation. Never share cached
+  // outcomes across forecasts made at different information cutoffs.
+  for(const slots of out.values()) slots.hours=new Map();
   return out;
 }
 
 function realized_(slots, id, t) {
+  if(!slots) return null;
+  if(!slots.hours) return observedHour_(slots,id,t);
+  let values=slots.hours.get(id);
+  if(!values) { values=[]; slots.hours.set(id,values); }
+  const i=t/15;
+  if(values[i]===undefined) values[i]=observedHour_(slots,id,t);
+  return values[i];
+}
+
+function observedHour_(slots, id, t) {
   let worst = 0;
   for (let j = 0; j < 60; j += 15) {
     const p = slots?.get(t + j)?.[id];
@@ -1269,6 +1486,8 @@ function latestIssues_(logs, now) {
 
 function slotSummary_(values) {
   const ok = values.filter(x => x.actual !== null && x.best !== null);
+  const losses=ok.map(x=>x.actual-x.best);
+  const mean=mean_(losses);
   return {
     due: values.length,
     n: ok.length,
@@ -1276,7 +1495,9 @@ function slotSummary_(values) {
     missing: values.length - ok.length,
     missing_pct: values.length ? Math.round(100 * (1 - ok.length / values.length)) : null,
     mae_ct: ct_(mean_(ok.map(x => Math.abs(x.score - x.actual)))),
-    regret_ct: ct_(mean_(ok.map(x => x.actual - x.best)))
+    regret_ct: ct_(mean),
+    median_ct: ct_(med_(losses)), p90_ct:ct_(q_(losses,.9)), p95_ct:ct_(q_(losses,.95)),
+    euro: mean===null ? null : [30,50,60].map(l=>Math.round(mean*l/10)/100)
   };
 }
 
@@ -1303,6 +1524,8 @@ function evaluate_(logs, rs, now, feedback = []) {
     ai = {},
     recent = [];
   const selected = latestIssues_(logs, now);
+  const deadlines = new Set(logs.filter(f=>f.due<=now && f.available<=now).map(f=>f.issue));
+  const verified=selected.filter(f=>f.primary?.pick && f.meta[f.primary.picks[f.primary.pick][0]][1]).length;
   let different = 0;
   const shadowPicks = [];
   let unscored = 0;
@@ -1391,6 +1614,11 @@ function evaluate_(logs, rs, now, feedback = []) {
   }
   return {
     issues: selected.length,
+    recorded:deadlines.size,
+    late_or_stale:deadlines.size-selected.length,
+    availability_pct: deadlines.size ? Math.round(100*verified/deadlines.size) : null,
+    plan_pct: deadlines.size ? Math.round(100*(selected.length-unscored)/deadlines.size) : null,
+    economics: economicReview_(selected,days,today),
     abstained: unscored,
     horizon: horizon.map(slotSummary_),
     decisions: slotSummary_(settled),
@@ -1409,7 +1637,7 @@ function evaluate_(logs, rs, now, feedback = []) {
 // This measures opportunity, not a causal saving. Compare identical days and price units.
 
 function scheduleAdvice_(days, c) {
-  const comparable = days.slice(-28).map(d => {
+  const comparable = days.slice(-POLICY.scheduleDays).map(d => {
     const slots = new Map([...d.slots].map(([t, r]) => [t, r.prices]));
     const minima = [];
     for (let t = c.tank_from * 60; t + 60 <= c.tank_to * 60; t += 15) {
@@ -1473,7 +1701,7 @@ function feedbackValid_(row, f, accepted, now) {
       revision !== f.revision ||
       !['chatgpt', 'gemini', 'claude', 'other'].includes(client) ||
       !['same', 'market', 'hours', 'fuel', 'weather', 'policy', 'other'].includes(reason) ||
-      !/^D[0-6][ABR]$/.test(pick) ||
+      !/^D[0-6][ABRN]$/.test(pick) ||
       !f.primary.pick ||
       !f.primary.picks[pick] ||
       f.available > now ||
@@ -1543,13 +1771,13 @@ function readHistory_(history, c, until) {
   if (sources.length < 3) return [];
   const out = [],
     first = local_(until).day;
-  for (let d = -28; d < 0; d++) {
+  for (let d = -TM.retention; d < 0; d++) {
     const day = addDay_(first, d),
       start = c.tank_from * 60;
     const base = timeOn_(day, start);
     for (let t = start; t < c.tank_to * 60; t += 15) {
       const ms = base + (t - start) * 60000;
-      if (ms < until - 28 * TM.day) continue;
+      if (ms < until - TM.retention * TM.day) continue;
       const prices = {};
       let available = 0;
       for (const h of sources) {
@@ -1609,18 +1837,6 @@ function historyStep_(ss, c, p, ctl, now) {
     skipped: ctl.skipped,
     last_error: ctl.importError || null
   };
-}
-// The retention limit also applies to the intervals inside an imported row.
-
-function trimHistory_(sh, expiry) {
-  const values = cells_(sh);
-  for (const [i, row] of values.entries()) {
-    const intervals = json_(row[3], []);
-    if (!intervals.length || intervals[0][0] >= expiry) continue;
-    const kept = intervals.filter(x => x[1] > expiry);
-    if (kept.length) kept[0][0] = Math.max(kept[0][0], expiry);
-    sh.getRange(i + 2, 4).setValue(JSON.stringify(kept));
-  }
 }
 
 // ----- Main.gs -----
@@ -1806,10 +2022,7 @@ function runCollector_(started) {
     if (!same || retry) {
       ctl.phase = 'fetch';
       row = measure_(ss, p, c, ctl, started, m, retry);
-      const expiry = started - 28 * TM.day;
-      prune_(snaps, 2, expiry);
-      for (const name of ['Forecasts', 'Feedback', 'History']) prune_(ss.getSheetByName(name), 1, expiry);
-      trimHistory_(ss.getSheetByName('History'), expiry);
+      // Append-only observations and forecasts. Bound reads, never prune raw history.
       if (Date.now() - started < 45000 && row[4]) ctl.regional = regional_(c, p, ctl, Date.now());
       else if (!c.regional_history || !row[4]) ctl.regional = null;
     }
@@ -1849,6 +2062,141 @@ function runCollector_(started) {
     saveControl_(ss, ctl);
     throw e;
   }
+}
+
+// ----- ModelPolicy.gs -----
+/** Units: calendar days, minutes and integer thousandths of EUR/l. */
+const POLICY = Object.freeze({
+  profileDays: 7, trendDays: 7, anchorMinutes: 60, fallbackDays: 2,
+  diagnosticDays: 28, scheduleDays: 56, comparisonDays: 42, evaluationDays: 28,
+  dayCoverage: .8, stationSlots: 8, minDays: 4, minSamples: 3, slotCoverage: .6, upper: .75,
+  reference: 4, suspect: 3, confirm: 4, overlap: .75, minimumSlots: 24,
+  share: .25, magnitude: 15, individual: 12, commonStations: 3, oldWeight: .25,
+  nearMilli: 5, maxTrend: 25, damping: .5, trendHorizon: 2,
+  residualSlots:12, errorDays:2, errorPairs:100, highError:5, relativeFloor:3, relativeFactor:1.5,
+  calibrationDays:5, highMissing:40, unstable: 18, countRatio: .65, minCoverage: 80, fullCoverage: 85
+});
+
+function modelSpec_(variant) {
+  if (typeof variant === 'object') return variant;
+  if (variant === 'shadow') return {days:28,calendar:true,legacy:true};
+  return {days:POLICY.profileDays};
+}
+
+function windowDays_(ds, day, n) {
+  const lower = addDay_(day,-n);
+  return ds.filter(d => d.day >= lower && d.day < day);
+}
+
+function effectiveN_(pairs) {
+  let sum = 0, squares = 0;
+  for (const [,w] of pairs) { sum += w; squares += w*w; }
+  return squares ? sum*sum/squares : 0;
+}
+
+// Interpolate between cumulative weight midpoints, rescaled to [0,1].
+// Equal weights reduce exactly to q_. All weights are strictly positive.
+function weightedQ_(pairs, p) {
+  const a = pairs.slice().sort((x,y)=>x[0]-y[0]);
+  if (!a.length) return null;
+  if (p < 0 || p > 1 || a.some(([v,w])=>!(w>0) || !Number.isFinite(w) || !Number.isFinite(v))) fail_('BAD_WEIGHTS');
+  const target = p * (a.reduce((s,v)=>s+v[1],0) - (a[0][1]+last_(a)[1])/2);
+  let pos = 0;
+  for (let i=1;i<a.length;i++) {
+    const span = (a[i-1][1]+a[i][1])/2;
+    if (pos+span >= target) return a[i-1][0]+(a[i][0]-a[i-1][0])*(target-pos)/span;
+    pos += span;
+  }
+  return last_(a)[0];
+}
+
+// Reuse the exact eligible start sets of the frozen issue for counterfactuals.
+// Synthetic close is only a planning bound. Never show it as opening hours.
+function fixedIntervals_(day,j,from,end) {
+  const r = day?.find(row=>row[0]===j), out=[];
+  if (r) for(let k=1;k<r.length;k+=2) {
+    const low=Math.max(from,r[k]), high=Math.min(end-60,r[k+1]);
+    if (low<=high) out.push([low,high,high+75]);
+  }
+  return out;
+}
+
+// Compare the same stations at the same slots. Re-centre each station on
+// the common slots, so neither a new cheap station nor a level shift is a break.
+function shapeSignal_(days, confirm, reference = POLICY.reference, rule = POLICY) {
+  const need=reference+confirm;
+  if (days.length<need) return {status:'SHORT'};
+  const block=days.slice(-need);
+  if (dayNum_(last_(block).day)-dayNum_(block[0].day)!==need-1) return {status:'GAP'};
+  const feeds=new Set(), origins=new Set();
+  for (const d of block) for (const r of d.slots.values()) {
+    feeds.add(r.provider); origins.add(!!r.imported);
+  }
+  if (feeds.size>1 || origins.size>1) return {status:'SOURCE'};
+  const stations=stationDays_(block);
+  const shared=[...stations.values()].filter(ds=>ds.length===need);
+  if (shared.length<rule.commonStations || shared.length<stations.size*.5) return {status:'POPULATION'};
+  const bySlot=new Map();
+  for (const ds of shared) {
+    const slots=[...ds[0].slots.keys()].filter(t=>ds.every(d=>d.slots.has(t)));
+    if (slots.length<rule.minimumSlots) continue;
+    const levels=ds.map(d=>med_(slots.map(t=>d.slots.get(t))));
+    for (const t of slots) {
+      const a=ds.map((d,i)=>d.slots.get(t)-levels[i]);
+      const old=med_(a.slice(0,reference));
+      if (!bySlot.has(t)) bySlot.set(t,[]);
+      bySlot.get(t).push(a.slice(reference).map(x=>x-old));
+    }
+  }
+  let aligned=0;
+  const magnitudes=[];
+  for (const rows of bySlot.values()) {
+    if (rows.length<Math.max(rule.commonStations,Math.ceil(shared.length*rule.overlap))) continue;
+    const changes=rows[0].map((_,i)=>med_(rows.map(x=>x[i])));
+    magnitudes.push(Math.abs(med_(changes)));
+    if (changes.every(x=>x>=rule.individual) || changes.every(x=>x<=-rule.individual)) aligned++;
+  }
+  const n=magnitudes.length;
+  if(n<rule.minimumSlots) return {status:'GAP',matched:n};
+  const magnitude=q_(magnitudes,.75);
+  const signal=magnitude>=rule.magnitude && aligned>=rule.share*n;
+  return {status:signal ? (confirm>=rule.confirm?'CONFIRMED':'SUSPECT') : 'NORMAL',
+    matched:n,aligned,magnitude,from:signal?block[reference].day:null};
+}
+
+function adaptive_(days, previous, today) {
+  const train=windowDays_(days,today,POLICY.profileDays);
+  const evidence=windowDays_(days,today,POLICY.reference+POLICY.confirm);
+  let signal={status:'SHORT'};
+  if (last_(evidence)?.day===addDay_(today,-1)) {
+    signal=shapeSignal_(evidence,POLICY.confirm);
+    if(signal.status!=='CONFIRMED') {
+      const short=shapeSignal_(evidence,POLICY.suspect);
+      if(short.status==='SUSPECT'||signal.status==='SHORT') signal=short;
+    }
+  }
+  return {since:null,reset:false,train,signal,drift:signal.magnitude??null};
+}
+
+// Same eligible hours and risk policy, only profile history varies.
+// Compact books keep only the chosen hour and today's choice for paired scoring.
+function comparisonBooks_(days,rows,stations,c,now,delivery,limits,quality,noise,since,canCompare) {
+  const day=local_(delivery).day, out={};
+  const recent=rows.filter(r=>r.ms>=now-POLICY.anchorMinutes*TM.minute);
+  const specs=[7,14,21,28,42].filter(n=>n!==POLICY.profileDays)
+    .map(n=>['n'+n,{days:n}]);
+  specs.push(['calendar28',{days:28,calendar:true}],['weighted28',{days:28,halfLife:14}]);
+  specs.push(['delayed28',{days:28,since}],['adaptive28',{days:28,halfLife:14,downBefore:since}]);
+  for(const [key,spec] of specs) {
+    const sample=windowDays_(days,day,spec.days).filter(d=>!spec.since||d.day>=spec.since);
+    const p=plan_(recent,sample,stations,c,now,canCompare,delivery,spec,null,false,limits,days);
+    const restricted=quality.grade!=='READY'||sample.some(d=>d.slots.values().next().value?.imported);
+    const choice=choose_(p.days_ahead,c,restricted?'LIMITED':'READY',noise);
+    const b=compactPlan_(p,stations,choice);
+    for(const k of Object.keys(b.picks)) if(k!==b.pick && k!=='D0A') delete b.picks[k];
+    out[key]=b;
+  }
+  return out;
 }
 
 // ----- Notifications.gs -----
@@ -1924,7 +2272,7 @@ function dayProfiles_(rs, c, today) {
     if (!days.has(r.day)) days.set(r.day, new Map());
     days.get(r.day).set(r.slot, r);
   }
-  return [...days].filter(([d, m]) => m.size >= Math.ceil(.8 * expected)).sort((a, b) => a[0].localeCompare(b[0])).map(([d, m]) => ({
+  return [...days].filter(([d, m]) => m.size >= Math.ceil(POLICY.dayCoverage * expected)).sort((a, b) => a[0].localeCompare(b[0])).map(([d, m]) => ({
     day: d,
     slots: m,
     level: med_([...m.values()].map(x => x.p10))
@@ -1941,7 +2289,7 @@ function drift_(old, recent) {
   return vals.length >= 24 ? q_(vals, .75) : null;
 }
 
-function adaptive_(days, previous, today, area) {
+function legacyAdaptive_(days, previous, today, area) {
   let since = previous || null;
   const eligible = days.filter(d => (!since || d.day >= since) && !specialDate_(d.day, area));
   let drift = null,
@@ -2004,7 +2352,7 @@ function stationDays_(days) {
       m.get(id).set(slot, p);
     }
     for (const [id, slots] of m) {
-      if (slots.size < 8) continue;
+      if (slots.size < POLICY.stationSlots) continue;
       if (!out.has(id)) out.set(id, []);
       out.get(id).push({
         day: d.day,
@@ -2016,43 +2364,53 @@ function stationDays_(days) {
   return out;
 }
 
-function profile_(ds, date, area) {
-  const weekend = weekDay_(date) >= 5,
-    similar = ds.filter(d => (weekDay_(d.day) >= 5) === weekend && !specialDate_(d.day, area));
-  const pool = similar.length >= 3 ? similar : ds.filter(d => !specialDate_(d.day, area));
-  const effects = new Map();
-  for (const d of pool) for (const [s, p] of d.slots) {
-    if (!effects.has(s)) effects.set(s, []);
-    effects.get(s).push(p - d.level);
+function profile_(ds, date, area, spec = {}) {
+  let pool = ds, specific = false;
+  if (spec.calendar || spec.noSpecial) {
+    pool = ds.filter(d => !specialDate_(d.day, area));
+    if (spec.calendar) {
+      const weekend = weekDay_(date) >= 5;
+      const similar = pool.filter(d => (weekDay_(d.day) >= 5) === weekend);
+      if (similar.length >= POLICY.minSamples) { pool = similar; specific = true; }
+    }
   }
-  const out = new Map();
-  for (const [s, v] of effects) if (v.length >= 3 && v.length >= Math.ceil(pool.length * .6)) out.set(s, {
-    mid: med_(v),
-    upper: q_(v, .75),
-    n: v.length
-  });
-  return {
-    effects: out,
-    days: pool.length,
-    day_specific: similar.length >= 3
-  };
+  const slots = new Map(), effects = new Map();
+  const weighted = spec.halfLife || spec.downBefore;
+  for (const d of pool) {
+    const age = spec.halfLife ? dayNum_(date) - dayNum_(d.day) : 0;
+    const w = (spec.halfLife ? 2 ** (-age / spec.halfLife) : 1) *
+      (spec.downBefore && d.day < spec.downBefore ? POLICY.oldWeight : 1);
+    for (const [t,p] of d.slots) {
+      if (!slots.has(t)) slots.set(t, []);
+      slots.get(t).push(weighted ? [p - d.level, w] : p - d.level);
+    }
+  }
+  for (const [s,v] of slots) {
+    if (v.length < Math.max(POLICY.minSamples, Math.ceil(pool.length * POLICY.slotCoverage))) continue;
+    if (weighted) {
+      const nEff = effectiveN_(v);
+      if (nEff < POLICY.minSamples - 1e-9) continue;
+      effects.set(s,{mid:weightedQ_(v,.5),upper:weightedQ_(v,POLICY.upper),n:v.length,nEff});
+    } else effects.set(s,{mid:med_(v),upper:q_(v,POLICY.upper),n:v.length,nEff:v.length});
+  }
+  return {effects,days:pool.length,day_specific:specific};
 }
 
 function anchor_(ds, rs, id, day, p) {
   const last = rs[rs.length - 1]?.ms || 0;
-  const a = rs.filter(r => r.day === day && r.ms >= last - 3600000 && validPrice_(r.prices[id]) && p.effects.has(r.slot)).slice(-4).map(r => r.prices[id] - p.effects.get(r.slot).mid);
+  const a = rs.filter(r => r.day === day && r.ms >= last - POLICY.anchorMinutes * TM.minute && validPrice_(r.prices[id]) && p.effects.has(r.slot)).slice(-4).map(r => r.prices[id] - p.effects.get(r.slot).mid);
   if (a.length) return {
     level: med_(a),
     recent: true
   };
   const prev = ds[ds.length - 1];
-  return prev && dayNum_(day) - dayNum_(prev.day) <= 2 ? {
+  return prev && dayNum_(day) - dayNum_(prev.day) <= POLICY.fallbackDays ? {
     level: prev.level,
     recent: false
   } : null;
 }
 
-function bestWindow_(effects, level, from, end, check) {
+function bestWindow_(effects, level, from, end, check, ceiling = null) {
   let best = null;
   for (let t = from; t + 60 <= end; t += 15) {
     const close = check(t, t + 75);
@@ -2069,8 +2427,10 @@ function bestWindow_(effects, level, from, end, check) {
       low,
       high,
       score,
-      n: Math.min(...a.map(x => x.n))
+      n: Math.min(...a.map(x => x.n)),
+      effective: Math.min(...a.map(x => x.nEff ?? x.n))
     };
+    if (ceiling !== null && Math.round(score) <= ceiling) return v;
     if (!best || v.score < best.score - .001) best = v;
   }
   return best;
@@ -2509,11 +2869,11 @@ function selfTest() {
     ok(!r.reset);
     eq(r.train.length, 7);
   });
-  test('persistent pattern change automatically resets', () => {
+  test('two deviations retain the full training sample', () => {
     const r = adaptive_(daysFixture(true), null, '2026-12-12');
-    ok(r.reset);
-    eq(r.since, '2026-12-10');
-    eq(r.train.length, 2);
+    ok(!r.reset);
+    eq(r.since, null);
+    eq(r.train.length, 7);
   });
   test('matched station trend ignores population shifts', () => {
     const d = daysFixture();
@@ -2799,6 +3159,12 @@ function context_(ss,c,p) {
   } else c.generation=prev.generation;
   const key=JSON.stringify([c.area,c.region,c.tank_from,c.tank_to,c.regional_history]);
   if (ctl.generation===c.generation) {
+    if (ctl.policyVersion!==TM.version) {
+      // Only derived caches are versioned. Never reset dictionary or throttle clocks.
+      for (const k of ['profile_since','shadow_since','comparisonSince','review','reviewDay','diagnostics',
+        'schedule','scheduleKey','regional']) delete ctl[k];
+      ctl.policyVersion=TM.version;
+    }
     // Invalidate derived caches independently of the observations and frozen logs.
     if (ctl.regionKey!==key) {
       ctl.regional=null;
@@ -2806,24 +3172,34 @@ function context_(ss,c,p) {
     }
     return ctl;
   }
-  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
+  if (ctl.keys?.length && ctl.generation!==c.generation) {
+    // Preserve the dictionary for older compressed observations on future changes.
+    const archive=ss.getSheetByName('Dictionaries') || ss.insertSheet('Dictionaries');
+    if (!archive.getLastRow()) archive.getRange(1,1,1,2).setValues([['generation','keys_json']]);
+    if (archive.getRange(archive.getLastRow(),1).getValue()!==ctl.generation) append_(archive,[ctl.generation,JSON.stringify(ctl.keys)]);
+  }
+  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0,policyVersion:TM.version};
 }
 
 function saveControl_(ss,ctl) {
   ss.getSheetByName('Control').getRange('A2').setValue(sizeCheck_(JSON.stringify(ctl)));
 }
 
-function prune_(sh,col,threshold) {
-  const n=sh.getLastRow()-1;
-  if (n<1) return;
-  const times=sh.getRange(2,col,n,1).getValues();
-  let count=0;
-  while (count<n && Number(times[count][0])<threshold) count++;
-  if (count) sh.deleteRows(2,count);
+// Ordered system sheets. Grow the read block only if its edge still
+// touches the requested horizon (including missed/retried slots).
+function recentCells_(sh, col, cutoff, estimate) {
+  const end=sh.getLastRow();
+  if (end<2) return [];
+  let n=Math.min(estimate,end-1);
+  while (true) {
+    const rows=sh.getRange(end-n+1,1,n,sh.getLastColumn()).getValues();
+    if (n===end-1 || rows[0][col]<cutoff) return rows.filter(r=>r[col]>=cutoff);
+    n=Math.min(n*2,end-1);
+  }
 }
 
 function loadRows_(ss,c,m,now,ctl) {
-  const raw=cells_(ss.getSheetByName('Snapshots')).filter(r=>r[10]===c.generation && r[1]>=now-TM.retention*TM.day);
+  const raw=recentCells_(ss.getSheetByName('Snapshots'),1,now-TM.retention*TM.day,(TM.retention+1)*96).filter(r=>r[10]===c.generation);
   const live=records_(raw,ctl.keys);
   const firstDay=live[0]?.day;
   const before=readHistory_(cells_(ss.getSheetByName('History')),c,now).filter(r=>r.day<firstDay);
@@ -2831,7 +3207,7 @@ function loadRows_(ss,c,m,now,ctl) {
 }
 
 function logs_(ss,c) {
-  return cells_(ss.getSheetByName('Forecasts')).filter(r=>r[1]===c.generation).map(r=>json_(r[4],null));
+  return recentCells_(ss.getSheetByName('Forecasts'),0,Date.now()-(POLICY.evaluationDays+1)*TM.day,320).filter(r=>r[1]===c.generation).map(r=>json_(r[4],null));
 }
 
 function saveForecast_(ss,c,f,logs) {
@@ -2846,7 +3222,7 @@ function latestRow_(sh) {
 }
 
 function readFeedback_(ss,c) {
-  return cells_(ss.getSheetByName('Feedback')).filter(r=>r[1]===c.generation)
+  return recentCells_(ss.getSheetByName('Feedback'),0,Date.now()-(POLICY.evaluationDays+1)*TM.day,256).filter(r=>r[1]===c.generation)
     .map(r=>({ms:r[0],revision:r[2],client:r[3],pick:r[4],reason:r[5]}));
 }
 
@@ -2858,6 +3234,7 @@ function validateState_(s) {
   for (const o of [...options, ...plan.current, ...plan.unverified]) {
     if (!plan.directory[o.ref] || !Number.isFinite(o.target_eur)) fail_('STATE_REFERENCE');
   }
+  if (s.decision.next && !options.some(o => o.key === s.decision.next)) fail_('STATE_NEXT');
   if (s.decision.pick && !options.some(o => o.key === s.decision.pick)) fail_('STATE_PICK');
   return sizeCheck_(JSON.stringify(s));
 }
@@ -3043,7 +3420,7 @@ function regional_(c, p, ctl, now) {
       const ms = Date.parse(r.ts);
       if (r.fuel !== c.base || !validPrice_(r.medianCents) || r.nStations < 3 || !Number.isFinite(ms)) continue;
       const x = local_(ms);
-      if (x.day >= l.day || x.slot < c.tank_from * 60 || x.slot >= c.tank_to * 60 || ctl.profile_since && x.day < ctl.profile_since) continue;
+      if (x.day >= l.day || x.slot < c.tank_from * 60 || x.slot >= c.tank_to * 60) continue;
       if (!bins.has(x.day)) bins.set(x.day, new Map());
       bins.get(x.day).set(Math.floor(x.slot / 60) * 60, r.medianCents);
     }

@@ -39,9 +39,10 @@ function scheduleText_(state) {
 
 function board_(ss,s) {
   const options=flatten_(s.station_plan), chosen=options.find(o=>o.key===s.decision.pick);
-  const alt=chosen && options.find(o=>o.date===chosen.date && o.ref!==chosen.ref);
+  const alt=chosen && options.find(o=>o.date===chosen.date && o.ref!==chosen.ref && !o.key.endsWith('N'));
+  const next=options.find(o=>o.key===s.decision.next);
   const repl=options.find(o=>o.key==='D0R');
-  const ev=s.evaluation, stats=ev.decisions;
+  const ev=s.evaluation, stats=ev.economics?.verified||ev.decisions;
   const stamp=iso=>iso ? Utilities.formatDate(new Date(iso),TM.tz,'dd.MM.yyyy HH:mm')+' Uhr' : '–';
   const model=s.settings.fuel==='super_plus' ? 'ROZ 98 geschätzt aus E5 + '+fmtCt_(s.settings.offset_eur*100)
     : s.settings.base.toUpperCase();
@@ -62,9 +63,9 @@ function board_(ss,s) {
     ['Lokales Urteil',s.decision.action.replace(/_/g,' ')+'   ·   '+(reasons[s.decision.reason] || s.decision.reason)],
     ['Planfenster',describe_(s,chosen)],
     ['Andere Station',describe_(s,alt)],
-    ['Später heute',describe_(s,repl)],
+    next && next!==chosen ? ['Früher günstig',describe_(s,next)] : ['Später heute',describe_(s,repl)],
     ['Beobachtet',previous ? 'Abruf ausgefallen · eingeschränkte Datenbasis · vor der Fahrt neu prüfen' : describe_(s,s.station_plan.current[0])],
-    ['Vorteil des Wartens',fmtCt_(s.decision.advantage_ct)+'   ·   Mindestvorteil '+fmtCt_(s.settings.wait_ct)],
+    ['Preisvergleich','Jetzt minus Plan '+fmtCt_(s.decision.vs_now_ct)+' · Heute minus später '+fmtCt_(s.decision.advantage_ct)],
     [previous ? 'LETZTER PREISSTAND' : 'DATENSTAND',basis+stamp(s.last_fetch)+'   ·   neu prüfen ab '+stamp(s.valid_until)],
     ['Abdeckung','Abrufe 24 h '+s.quality.coverage24_pct+' %   ·   Preisfenster '+(s.quality.price_coverage24_pct ?? '–')+' %   ·   '+s.quality.days+' Profiltage   ·   '+s.stats.open+' nutzbare Preise'],
     ['Datenqualität',[s.quality.grade,...s.quality.flags,...s.provider.errors].join(' · ')],
@@ -72,9 +73,9 @@ function board_(ss,s) {
     ['Aufwärmphase',s.history_status ? 'Import offen '+s.history_status.remaining+' · übersprungen '+s.history_status.skipped : 'Lokale Messreihe'],
     ['Quelle',s.source],
     ['AUSWERTUNG',stats.n+' Entscheidungen aus '+stats.days+' Tagen   ·   '+stats.missing+' nicht prüfbar'],
-    ['Mehrpreis im Rückblick',fmtCt_(stats.regret_ct)+'   ·   gegenüber heute '+fmtCt_(ev.vs_today.delta_ct)],
+    ['Mehrpreis im Rückblick',fmtCt_(stats.regret_ct)+' · 50 l '+(stats.euro ? stats.euro[1].toFixed(2).replace('.',',')+' €' : '–')+' · Verfügbarkeit '+(ev.availability_pct??'–')+' %'],
     ['Vergleichsmodell C',fmtCt_(ev.shadow_vs_primary.delta_ct)+' zum Basismodell   ·   '+ev.shadow_vs_primary.days+' Zieltage'],
-    ['Hinweis','Negative Differenz bedeutet günstiger. Preise und Öffnungszeiten vor der Fahrt prüfen.']
+    ['Hinweis','Positiver Preisvergleich bedeutet einen Vorteil für die spätere Option. Vor Abfahrt neu prüfen.']
   ];
   ss.getSheetByName('Dashboard').getRange(1,1,lines.length,2).setValues(lines.map(r=>r.map(safe_)));
 }

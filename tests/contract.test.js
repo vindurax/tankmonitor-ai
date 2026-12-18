@@ -95,12 +95,12 @@ test('fallback to shared data constrained to agreed fuel, counterparty and label
   assert.ok(e.state().source.includes('Markttransparenzstelle'));
   assert.ok(!e.state().feedback_enabled);
 });
-test('retention trims the leading imported interval even when the import itself is new', () => {
+test('collector never trims archived imports, even before the working horizon', () => {
   const e = prepared(),
     h = e.sheet('History');
   h.rows.push([e.f.now, 1, id(1), JSON.stringify([[0, 15, 1700], [15, 30, 1800], [30, 45, 1900]])]);
-  e.ctx.trimHistory_(h, 23);
-  assert.deepEqual(JSON.parse(h.rows[1][3]), [[23, 30, 1800], [30, 45, 1900]]);
+  e.tick(0);
+  assert.deepEqual(JSON.parse(h.rows[1][3]), [[0, 15, 1700], [15, 30, 1800], [30, 45, 1900]]);
 });
 test('schedule suggestion generates one weekly mail without altering task times', () => {
   const e = prepared(),

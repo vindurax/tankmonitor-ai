@@ -1,6 +1,6 @@
 {
   "schema": 5,
-  "model": "2.3.1",
+  "model": "2.4.0",
   "revision": "1-1796910300000",
   "asof": "2026-12-10T13:45:00.000Z",
   "delivery": "2026-12-10T14:00:00.000Z",
@@ -48,7 +48,10 @@
     "today": null,
     "later": null,
     "advantage_ct": null,
-    "noise_ct": null
+    "noise_ct": null,
+    "next": null,
+    "vs_now_ct": null,
+    "next_vs_now_ct": null
   },
   "station_plan": {
     "directory": {
@@ -91,6 +94,9 @@
     "days_ahead": []
   },
   "profile_since": null,
+  "shape": {
+    "status": "SHORT"
+  },
   "profile_from": null,
   "stats": {
     "open": 2,
@@ -99,6 +105,52 @@
   },
   "evaluation": {
     "issues": 0,
+    "recorded": 0,
+    "late_or_stale": 0,
+    "availability_pct": null,
+    "plan_pct": null,
+    "economics": {
+      "verified": {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null,
+        "cheap_pct": null,
+        "time_hit_pct": null,
+        "station_hit_pct": null,
+        "wrong_wait": {
+          "wrong": 0,
+          "n": 0
+        },
+        "wrong_today": {
+          "wrong": 0,
+          "n": 0
+        }
+      },
+      "conditional": null,
+      "observed_windows": 0,
+      "eligible_windows": 0,
+      "vs_spot": {
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "delta_ct": null
+      },
+      "wrong_wait_vs_spot": {
+        "wrong": 0,
+        "n": 0
+      },
+      "shadow_action_changes": 0,
+      "shadow_action_pairs": 0,
+      "contenders": {}
+    },
     "abstained": 0,
     "horizon": [
       {
@@ -108,7 +160,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -117,7 +173,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -126,7 +186,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -135,7 +199,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -144,7 +212,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -153,7 +225,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -162,7 +238,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       }
     ],
     "decisions": {
@@ -172,7 +252,11 @@
       "missing": 0,
       "missing_pct": null,
       "mae_ct": null,
-      "regret_ct": null
+      "regret_ct": null,
+      "median_ct": null,
+      "p90_ct": null,
+      "p95_ct": null,
+      "euro": null
     },
     "vs_today": {
       "n": 0,
@@ -201,6 +285,19 @@
     },
     "ai_vs_local": {},
     "ai_recent": [],
+    "current_d0": {
+      "due": 0,
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "missing_pct": null,
+      "mae_ct": null,
+      "regret_ct": null,
+      "median_ct": null,
+      "p90_ct": null,
+      "p95_ct": null,
+      "euro": null
+    },
     "slot_diagnostic": {
       "days": 0,
       "n": 0,
@@ -208,7 +305,8 @@
       "naive_mae_ct": null
     },
     "shadow_days": 0,
-    "shadow_since": null
+    "shadow_since": null,
+    "comparison_since": null
   },
   "schedule_advice": [],
   "regional": null,

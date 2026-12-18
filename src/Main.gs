@@ -180,10 +180,7 @@ function runCollector_(started) {
     if (!same || retry) {
       ctl.phase = 'fetch';
       row = measure_(ss, p, c, ctl, started, m, retry);
-      const expiry = started - 28 * TM.day;
-      prune_(snaps, 2, expiry);
-      for (const name of ['Forecasts', 'Feedback', 'History']) prune_(ss.getSheetByName(name), 1, expiry);
-      trimHistory_(ss.getSheetByName('History'), expiry);
+      // Append-only observations and forecasts. Bound reads, never prune raw history.
       if (Date.now() - started < 45000 && row[4]) ctl.regional = regional_(c, p, ctl, Date.now());
       else if (!c.regional_history || !row[4]) ctl.regional = null;
     }

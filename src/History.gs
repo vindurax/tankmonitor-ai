@@ -26,13 +26,13 @@ function readHistory_(history, c, until) {
   if (sources.length < 3) return [];
   const out = [],
     first = local_(until).day;
-  for (let d = -28; d < 0; d++) {
+  for (let d = -TM.retention; d < 0; d++) {
     const day = addDay_(first, d),
       start = c.tank_from * 60;
     const base = timeOn_(day, start);
     for (let t = start; t < c.tank_to * 60; t += 15) {
       const ms = base + (t - start) * 60000;
-      if (ms < until - 28 * TM.day) continue;
+      if (ms < until - TM.retention * TM.day) continue;
       const prices = {};
       let available = 0;
       for (const h of sources) {
@@ -92,16 +92,4 @@ function historyStep_(ss, c, p, ctl, now) {
     skipped: ctl.skipped,
     last_error: ctl.importError || null
   };
-}
-// The retention limit also applies to the intervals inside an imported row.
-
-function trimHistory_(sh, expiry) {
-  const values = cells_(sh);
-  for (const [i, row] of values.entries()) {
-    const intervals = json_(row[3], []);
-    if (!intervals.length || intervals[0][0] >= expiry) continue;
-    const kept = intervals.filter(x => x[1] > expiry);
-    if (kept.length) kept[0][0] = Math.max(kept[0][0], expiry);
-    sh.getRange(i + 2, 4).setValue(JSON.stringify(kept));
-  }
 }

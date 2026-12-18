@@ -1,32 +1,32 @@
 /** A supplementary station/slot diagnostic, independent of the frozen decision scores. */
 
-function diagnostic_(days, area) {
-  const err = [],
-    naive = [];
-  let evaluated = 0;
-  for (let i = Math.max(4, days.length - 3); i < days.length; i++) {
-    const target = days[i],
-      before = err.length;
-    const past = days.slice(0, i).filter(d => dayNum_(target.day) - dayNum_(d.day) <= 7);
-    for (const [id, ds] of stationDays_(past)) {
-      const prev = last_(ds);
-      if (ds.length < 4 || prev.day !== addDay_(target.day, -1)) continue;
-      const p = profile_(ds, target.day, area);
-      for (const [t, r] of target.slots) {
-        const actual = r.prices[id];
-        if (!validPrice_(actual) || !p.effects.has(t) || !prev.slots.has(t)) continue;
-        err.push(Math.abs(actual - prev.level - p.effects.get(t).mid));
-        naive.push(Math.abs(actual - prev.slots.get(t)));
+// An origin at the beginning of each target day. Use only inputs already
+// received at that origin. Imported prices are never diagnostic outcomes.
+function diagnostic_(days, area, spec = modelSpec_('primary'), today = null) {
+  const err=[], naive=[];
+  let evaluated=0;
+  if (!days.length) return {days:0,n:0,mae_ct:null,naive_mae_ct:null};
+  const reference=today || addDay_(last_(days).day,1);
+  const stations=stationDays_(days);
+  const available=new Map(days.map(d=>[d.day,Math.max(...[...d.slots.values()].map(r=>r.available??r.ms??0))]));
+  for (const target of windowDays_(days,reference,POLICY.diagnosticDays)) {
+    if ([...target.slots.values()].every(r=>r.imported)) continue;
+    const before=err.length, origin=timeOn_(target.day,0);
+    for(const [id,series] of stations) {
+      const ds=windowDays_(series,target.day,spec.days).filter(x=>available.get(x.day)<=origin);
+      const prev=last_(ds);
+      if(ds.length<POLICY.minDays || prev.day!==addDay_(target.day,-1)) continue;
+      const p=profile_(ds,target.day,area,spec);
+      for(const [t,r] of target.slots) {
+        const actual=r.prices[id];
+        if (r.imported || !validPrice_(actual) || !p.effects.has(t) || !prev.slots.has(t)) continue;
+        err.push(Math.abs(actual-prev.level-p.effects.get(t).mid));
+        naive.push(Math.abs(actual-prev.slots.get(t)));
       }
     }
-    if (err.length > before) evaluated++;
+    if(err.length>before) evaluated++;
   }
-  return {
-    days: evaluated,
-    n: err.length,
-    mae_ct: ct_(mean_(err)),
-    naive_mae_ct: ct_(mean_(naive))
-  };
+  return {days:evaluated,n:err.length,mae_ct:ct_(mean_(err)),naive_mae_ct:ct_(mean_(naive))};
 }
 
 function indexOutcomes_(rs) {
@@ -36,10 +36,23 @@ function indexOutcomes_(rs) {
     if (!out.has(r.day)) out.set(r.day, new Map());
     out.get(r.day).set(r.slot, r.prices);
   }
+  // These day maps are immutable for this evaluation. Never share cached
+  // outcomes across forecasts made at different information cutoffs.
+  for(const slots of out.values()) slots.hours=new Map();
   return out;
 }
 
 function realized_(slots, id, t) {
+  if(!slots) return null;
+  if(!slots.hours) return observedHour_(slots,id,t);
+  let values=slots.hours.get(id);
+  if(!values) { values=[]; slots.hours.set(id,values); }
+  const i=t/15;
+  if(values[i]===undefined) values[i]=observedHour_(slots,id,t);
+  return values[i];
+}
+
+function observedHour_(slots, id, t) {
   let worst = 0;
   for (let j = 0; j < 60; j += 15) {
     const p = slots?.get(t + j)?.[id];
@@ -92,6 +105,8 @@ function latestIssues_(logs, now) {
 
 function slotSummary_(values) {
   const ok = values.filter(x => x.actual !== null && x.best !== null);
+  const losses=ok.map(x=>x.actual-x.best);
+  const mean=mean_(losses);
   return {
     due: values.length,
     n: ok.length,
@@ -99,7 +114,9 @@ function slotSummary_(values) {
     missing: values.length - ok.length,
     missing_pct: values.length ? Math.round(100 * (1 - ok.length / values.length)) : null,
     mae_ct: ct_(mean_(ok.map(x => Math.abs(x.score - x.actual)))),
-    regret_ct: ct_(mean_(ok.map(x => x.actual - x.best)))
+    regret_ct: ct_(mean),
+    median_ct: ct_(med_(losses)), p90_ct:ct_(q_(losses,.9)), p95_ct:ct_(q_(losses,.95)),
+    euro: mean===null ? null : [30,50,60].map(l=>Math.round(mean*l/10)/100)
   };
 }
 
@@ -126,6 +143,8 @@ function evaluate_(logs, rs, now, feedback = []) {
     ai = {},
     recent = [];
   const selected = latestIssues_(logs, now);
+  const deadlines = new Set(logs.filter(f=>f.due<=now && f.available<=now).map(f=>f.issue));
+  const verified=selected.filter(f=>f.primary?.pick && f.meta[f.primary.picks[f.primary.pick][0]][1]).length;
   let different = 0;
   const shadowPicks = [];
   let unscored = 0;
@@ -214,6 +233,11 @@ function evaluate_(logs, rs, now, feedback = []) {
   }
   return {
     issues: selected.length,
+    recorded:deadlines.size,
+    late_or_stale:deadlines.size-selected.length,
+    availability_pct: deadlines.size ? Math.round(100*verified/deadlines.size) : null,
+    plan_pct: deadlines.size ? Math.round(100*(selected.length-unscored)/deadlines.size) : null,
+    economics: economicReview_(selected,days,today),
     abstained: unscored,
     horizon: horizon.map(slotSummary_),
     decisions: slotSummary_(settled),
@@ -232,7 +256,7 @@ function evaluate_(logs, rs, now, feedback = []) {
 // This measures opportunity, not a causal saving. Compare identical days and price units.
 
 function scheduleAdvice_(days, c) {
-  const comparable = days.slice(-28).map(d => {
+  const comparable = days.slice(-POLICY.scheduleDays).map(d => {
     const slots = new Map([...d.slots].map(([t, r]) => [t, r.prices]));
     const minima = [];
     for (let t = c.tank_from * 60; t + 60 <= c.tank_to * 60; t += 15) {

@@ -1,6 +1,6 @@
 /** Schema 5. All settings that identify a location or account stay in Script Properties. */
 const TM = {
-  version: '2.3.1', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 28,
+  version: '2.4.0', dataFormat: 1, schema: 5, tz: 'Europe/Berlin', retention: 57,
   minute: 60000, step: 900000, tkSpacing: 300000, day: 86400000, maxAge: 2700000,
   file: 'tankmonitor_state.json',
   sourceTP: 'Markttransparenzstelle für Kraftstoffe (MTS-K) über Tankerkönig · CC BY 4.0 · TankPuls https://tankpuls.de/',

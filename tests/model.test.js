@@ -251,7 +251,7 @@ test('no hindsight feedback, unknown choices and duplicates rejected', () => {
   }], f.due), false);
   assert.equal(g.feedbackValid_([...row.slice(0, 2), 'D7A', 'hours'], f, [], f.due), false);
 });
-test('only C obtains weekend-specific shape after 14 days. C never decides production prices', () => {
+test('calendar grouping stays isolated from the neutral primary model', () => {
   const e = makeEnv(),
     s = fixture(e),
     g = e.ctx;
@@ -259,7 +259,7 @@ test('only C obtains weekend-specific shape after 14 days. C never decides produ
   const long = g.plan_(s.rows, train, s.live, s.c, s.now, true, s.delivery, 'shadow');
   const base = simulation(e, s).state.station_plan;
   assert.equal(long.days_ahead[2].options[0].profile, 'weekend');
-  assert.equal(base.days_ahead[2].options[0].profile, 'mixed');
+  assert.equal(base.days_ahead[2].options[0].profile, 'neutral');
   assert.equal(simulation(e, s).state.decision.pick, 'D1A');
 });
 test('shadow reset demands persistent shape changes, not alternating disruptions', () => {

@@ -55,7 +55,7 @@ function regional_(c, p, ctl, now) {
       const ms = Date.parse(r.ts);
       if (r.fuel !== c.base || !validPrice_(r.medianCents) || r.nStations < 3 || !Number.isFinite(ms)) continue;
       const x = local_(ms);
-      if (x.day >= l.day || x.slot < c.tank_from * 60 || x.slot >= c.tank_to * 60 || ctl.profile_since && x.day < ctl.profile_since) continue;
+      if (x.day >= l.day || x.slot < c.tank_from * 60 || x.slot >= c.tank_to * 60) continue;
       if (!bins.has(x.day)) bins.set(x.day, new Map());
       bins.get(x.day).set(Math.floor(x.slot / 60) * 60, r.medianCents);
     }

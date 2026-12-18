@@ -1,6 +1,6 @@
 {
   "name": "tankmonitor",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Regionale Tankfenster und prüfbare Preisprognosen mit Apps Script und Google Sheets",
   "license": "MIT",
   "private": true,
@@ -9,6 +9,7 @@
     "build": "node scripts/build.js",
     "test": "node scripts/build.js --check && node --test tests/*.test.js",
     "examples": "node scripts/examples.js",
+    "compare": "node scripts/compare.js",
     "berlin": "node scripts/berlin.js"
   }
 }

@@ -21,7 +21,7 @@ function feedbackValid_(row, f, accepted, now) {
       revision !== f.revision ||
       !['chatgpt', 'gemini', 'claude', 'other'].includes(client) ||
       !['same', 'market', 'hours', 'fuel', 'weather', 'policy', 'other'].includes(reason) ||
-      !/^D[0-6][ABR]$/.test(pick) ||
+      !/^D[0-6][ABRN]$/.test(pick) ||
       !f.primary.pick ||
       !f.primary.picks[pick] ||
       f.available > now ||

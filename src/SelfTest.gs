@@ -404,11 +404,11 @@ function selfTest() {
     ok(!r.reset);
     eq(r.train.length, 7);
   });
-  test('persistent pattern change automatically resets', () => {
+  test('two deviations retain the full training sample', () => {
     const r = adaptive_(daysFixture(true), null, '2026-12-12');
-    ok(r.reset);
-    eq(r.since, '2026-12-10');
-    eq(r.train.length, 2);
+    ok(!r.reset);
+    eq(r.since, null);
+    eq(r.train.length, 7);
   });
   test('matched station trend ignores population shifts', () => {
     const d = daysFixture();

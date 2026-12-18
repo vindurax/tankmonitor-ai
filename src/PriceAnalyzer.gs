@@ -8,7 +8,7 @@ function dayProfiles_(rs, c, today) {
     if (!days.has(r.day)) days.set(r.day, new Map());
     days.get(r.day).set(r.slot, r);
   }
-  return [...days].filter(([d, m]) => m.size >= Math.ceil(.8 * expected)).sort((a, b) => a[0].localeCompare(b[0])).map(([d, m]) => ({
+  return [...days].filter(([d, m]) => m.size >= Math.ceil(POLICY.dayCoverage * expected)).sort((a, b) => a[0].localeCompare(b[0])).map(([d, m]) => ({
     day: d,
     slots: m,
     level: med_([...m.values()].map(x => x.p10))
@@ -25,7 +25,7 @@ function drift_(old, recent) {
   return vals.length >= 24 ? q_(vals, .75) : null;
 }
 
-function adaptive_(days, previous, today, area) {
+function legacyAdaptive_(days, previous, today, area) {
   let since = previous || null;
   const eligible = days.filter(d => (!since || d.day >= since) && !specialDate_(d.day, area));
   let drift = null,
@@ -88,7 +88,7 @@ function stationDays_(days) {
       m.get(id).set(slot, p);
     }
     for (const [id, slots] of m) {
-      if (slots.size < 8) continue;
+      if (slots.size < POLICY.stationSlots) continue;
       if (!out.has(id)) out.set(id, []);
       out.get(id).push({
         day: d.day,
@@ -100,43 +100,53 @@ function stationDays_(days) {
   return out;
 }
 
-function profile_(ds, date, area) {
-  const weekend = weekDay_(date) >= 5,
-    similar = ds.filter(d => (weekDay_(d.day) >= 5) === weekend && !specialDate_(d.day, area));
-  const pool = similar.length >= 3 ? similar : ds.filter(d => !specialDate_(d.day, area));
-  const effects = new Map();
-  for (const d of pool) for (const [s, p] of d.slots) {
-    if (!effects.has(s)) effects.set(s, []);
-    effects.get(s).push(p - d.level);
+function profile_(ds, date, area, spec = {}) {
+  let pool = ds, specific = false;
+  if (spec.calendar || spec.noSpecial) {
+    pool = ds.filter(d => !specialDate_(d.day, area));
+    if (spec.calendar) {
+      const weekend = weekDay_(date) >= 5;
+      const similar = pool.filter(d => (weekDay_(d.day) >= 5) === weekend);
+      if (similar.length >= POLICY.minSamples) { pool = similar; specific = true; }
+    }
   }
-  const out = new Map();
-  for (const [s, v] of effects) if (v.length >= 3 && v.length >= Math.ceil(pool.length * .6)) out.set(s, {
-    mid: med_(v),
-    upper: q_(v, .75),
-    n: v.length
-  });
-  return {
-    effects: out,
-    days: pool.length,
-    day_specific: similar.length >= 3
-  };
+  const slots = new Map(), effects = new Map();
+  const weighted = spec.halfLife || spec.downBefore;
+  for (const d of pool) {
+    const age = spec.halfLife ? dayNum_(date) - dayNum_(d.day) : 0;
+    const w = (spec.halfLife ? 2 ** (-age / spec.halfLife) : 1) *
+      (spec.downBefore && d.day < spec.downBefore ? POLICY.oldWeight : 1);
+    for (const [t,p] of d.slots) {
+      if (!slots.has(t)) slots.set(t, []);
+      slots.get(t).push(weighted ? [p - d.level, w] : p - d.level);
+    }
+  }
+  for (const [s,v] of slots) {
+    if (v.length < Math.max(POLICY.minSamples, Math.ceil(pool.length * POLICY.slotCoverage))) continue;
+    if (weighted) {
+      const nEff = effectiveN_(v);
+      if (nEff < POLICY.minSamples - 1e-9) continue;
+      effects.set(s,{mid:weightedQ_(v,.5),upper:weightedQ_(v,POLICY.upper),n:v.length,nEff});
+    } else effects.set(s,{mid:med_(v),upper:q_(v,POLICY.upper),n:v.length,nEff:v.length});
+  }
+  return {effects,days:pool.length,day_specific:specific};
 }
 
 function anchor_(ds, rs, id, day, p) {
   const last = rs[rs.length - 1]?.ms || 0;
-  const a = rs.filter(r => r.day === day && r.ms >= last - 3600000 && validPrice_(r.prices[id]) && p.effects.has(r.slot)).slice(-4).map(r => r.prices[id] - p.effects.get(r.slot).mid);
+  const a = rs.filter(r => r.day === day && r.ms >= last - POLICY.anchorMinutes * TM.minute && validPrice_(r.prices[id]) && p.effects.has(r.slot)).slice(-4).map(r => r.prices[id] - p.effects.get(r.slot).mid);
   if (a.length) return {
     level: med_(a),
     recent: true
   };
   const prev = ds[ds.length - 1];
-  return prev && dayNum_(day) - dayNum_(prev.day) <= 2 ? {
+  return prev && dayNum_(day) - dayNum_(prev.day) <= POLICY.fallbackDays ? {
     level: prev.level,
     recent: false
   } : null;
 }
 
-function bestWindow_(effects, level, from, end, check) {
+function bestWindow_(effects, level, from, end, check, ceiling = null) {
   let best = null;
   for (let t = from; t + 60 <= end; t += 15) {
     const close = check(t, t + 75);
@@ -153,8 +163,10 @@ function bestWindow_(effects, level, from, end, check) {
       low,
       high,
       score,
-      n: Math.min(...a.map(x => x.n))
+      n: Math.min(...a.map(x => x.n)),
+      effective: Math.min(...a.map(x => x.nEff ?? x.n))
     };
+    if (ceiling !== null && Math.round(score) <= ceiling) return v;
     if (!best || v.score < best.score - .001) best = v;
   }
   return best;

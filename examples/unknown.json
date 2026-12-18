@@ -1,6 +1,6 @@
 {
   "schema": 5,
-  "model": "2.3.1",
+  "model": "2.4.0",
   "revision": "1-1796910300000",
   "asof": "2026-12-10T13:45:00.000Z",
   "delivery": "2026-12-10T14:00:00.000Z",
@@ -43,7 +43,10 @@
     "today": "D0A",
     "later": "D1A",
     "advantage_ct": 2,
-    "noise_ct": 0
+    "noise_ct": 0,
+    "next": "D0A",
+    "vs_now_ct": null,
+    "next_vs_now_ct": null
   },
   "station_plan": {
     "directory": {
@@ -102,10 +105,10 @@
               1.769
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D0B",
@@ -122,10 +125,10 @@
               1.772
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D0R",
@@ -142,10 +145,10 @@
               1.769
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           }
         ]
       },
@@ -167,10 +170,10 @@
               1.749
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D1B",
@@ -187,10 +190,10 @@
               1.752
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           }
         ]
       },
@@ -215,7 +218,7 @@
             "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "mixed"
+            "profile": "neutral"
           },
           {
             "key": "D2B",
@@ -235,7 +238,7 @@
             "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "mixed"
+            "profile": "neutral"
           }
         ]
       },
@@ -260,7 +263,7 @@
             "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "mixed"
+            "profile": "neutral"
           },
           {
             "key": "D3B",
@@ -280,7 +283,7 @@
             "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "mixed"
+            "profile": "neutral"
           }
         ]
       },
@@ -302,10 +305,10 @@
               1.749
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D4B",
@@ -322,10 +325,10 @@
               1.752
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           }
         ]
       },
@@ -347,10 +350,10 @@
               1.749
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D5B",
@@ -367,10 +370,10 @@
               1.752
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           }
         ]
       },
@@ -392,10 +395,10 @@
               1.749
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           },
           {
             "key": "D6B",
@@ -412,10 +415,10 @@
               1.752
             ],
             "close": "24:00",
-            "samples": 5,
+            "samples": 7,
             "confirmed": false,
             "anchor_recent": true,
-            "profile": "weekday"
+            "profile": "neutral"
           }
         ]
       }
@@ -423,6 +426,13 @@
     "slope_ct_day": 0
   },
   "profile_since": null,
+  "shape": {
+    "status": "NORMAL",
+    "matched": 60,
+    "aligned": 0,
+    "magnitude": 0,
+    "from": null
+  },
   "profile_from": "2026-12-03",
   "stats": {
     "open": 6,
@@ -431,6 +441,52 @@
   },
   "evaluation": {
     "issues": 0,
+    "recorded": 0,
+    "late_or_stale": 0,
+    "availability_pct": null,
+    "plan_pct": null,
+    "economics": {
+      "verified": {
+        "due": 0,
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "missing_pct": null,
+        "mae_ct": null,
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null,
+        "cheap_pct": null,
+        "time_hit_pct": null,
+        "station_hit_pct": null,
+        "wrong_wait": {
+          "wrong": 0,
+          "n": 0
+        },
+        "wrong_today": {
+          "wrong": 0,
+          "n": 0
+        }
+      },
+      "conditional": null,
+      "observed_windows": 0,
+      "eligible_windows": 0,
+      "vs_spot": {
+        "n": 0,
+        "days": 0,
+        "missing": 0,
+        "delta_ct": null
+      },
+      "wrong_wait_vs_spot": {
+        "wrong": 0,
+        "n": 0
+      },
+      "shadow_action_changes": 0,
+      "shadow_action_pairs": 0,
+      "contenders": {}
+    },
     "abstained": 0,
     "horizon": [
       {
@@ -440,7 +496,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -449,7 +509,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -458,7 +522,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -467,7 +535,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -476,7 +548,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -485,7 +561,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       },
       {
         "due": 0,
@@ -494,7 +574,11 @@
         "missing": 0,
         "missing_pct": null,
         "mae_ct": null,
-        "regret_ct": null
+        "regret_ct": null,
+        "median_ct": null,
+        "p90_ct": null,
+        "p95_ct": null,
+        "euro": null
       }
     ],
     "decisions": {
@@ -504,7 +588,11 @@
       "missing": 0,
       "missing_pct": null,
       "mae_ct": null,
-      "regret_ct": null
+      "regret_ct": null,
+      "median_ct": null,
+      "p90_ct": null,
+      "p95_ct": null,
+      "euro": null
     },
     "vs_today": {
       "n": 0,
@@ -533,14 +621,28 @@
     },
     "ai_vs_local": {},
     "ai_recent": [],
+    "current_d0": {
+      "due": 0,
+      "n": 0,
+      "days": 0,
+      "missing": 0,
+      "missing_pct": null,
+      "mae_ct": null,
+      "regret_ct": null,
+      "median_ct": null,
+      "p90_ct": null,
+      "p95_ct": null,
+      "euro": null
+    },
     "slot_diagnostic": {
-      "days": 3,
-      "n": 1080,
+      "days": 9,
+      "n": 3240,
       "mae_ct": 0,
       "naive_mae_ct": 0
     },
     "shadow_days": 13,
-    "shadow_since": null
+    "shadow_since": null,
+    "comparison_since": null
   },
   "schedule_advice": [],
   "regional": null,

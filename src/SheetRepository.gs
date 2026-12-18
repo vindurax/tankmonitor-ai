@@ -143,6 +143,12 @@ function context_(ss,c,p) {
   } else c.generation=prev.generation;
   const key=JSON.stringify([c.area,c.region,c.tank_from,c.tank_to,c.regional_history]);
   if (ctl.generation===c.generation) {
+    if (ctl.policyVersion!==TM.version) {
+      // Only derived caches are versioned. Never reset dictionary or throttle clocks.
+      for (const k of ['profile_since','shadow_since','comparisonSince','review','reviewDay','diagnostics',
+        'schedule','scheduleKey','regional']) delete ctl[k];
+      ctl.policyVersion=TM.version;
+    }
     // Invalidate derived caches independently of the observations and frozen logs.
     if (ctl.regionKey!==key) {
       ctl.regional=null;
@@ -150,24 +156,34 @@ function context_(ss,c,p) {
     }
     return ctl;
   }
-  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0};
+  if (ctl.keys?.length && ctl.generation!==c.generation) {
+    // Preserve the dictionary for older compressed observations on future changes.
+    const archive=ss.getSheetByName('Dictionaries') || ss.insertSheet('Dictionaries');
+    if (!archive.getLastRow()) archive.getRange(1,1,1,2).setValues([['generation','keys_json']]);
+    if (archive.getRange(archive.getLastRow(),1).getValue()!==ctl.generation) append_(archive,[ctl.generation,JSON.stringify(ctl.keys)]);
+  }
+  return {generation:c.generation,regionKey:key,fail:ctl.fail||{},tk_last:ctl.tk_last||0,policyVersion:TM.version};
 }
 
 function saveControl_(ss,ctl) {
   ss.getSheetByName('Control').getRange('A2').setValue(sizeCheck_(JSON.stringify(ctl)));
 }
 
-function prune_(sh,col,threshold) {
-  const n=sh.getLastRow()-1;
-  if (n<1) return;
-  const times=sh.getRange(2,col,n,1).getValues();
-  let count=0;
-  while (count<n && Number(times[count][0])<threshold) count++;
-  if (count) sh.deleteRows(2,count);
+// Ordered system sheets. Grow the read block only if its edge still
+// touches the requested horizon (including missed/retried slots).
+function recentCells_(sh, col, cutoff, estimate) {
+  const end=sh.getLastRow();
+  if (end<2) return [];
+  let n=Math.min(estimate,end-1);
+  while (true) {
+    const rows=sh.getRange(end-n+1,1,n,sh.getLastColumn()).getValues();
+    if (n===end-1 || rows[0][col]<cutoff) return rows.filter(r=>r[col]>=cutoff);
+    n=Math.min(n*2,end-1);
+  }
 }
 
 function loadRows_(ss,c,m,now,ctl) {
-  const raw=cells_(ss.getSheetByName('Snapshots')).filter(r=>r[10]===c.generation && r[1]>=now-TM.retention*TM.day);
+  const raw=recentCells_(ss.getSheetByName('Snapshots'),1,now-TM.retention*TM.day,(TM.retention+1)*96).filter(r=>r[10]===c.generation);
   const live=records_(raw,ctl.keys);
   const firstDay=live[0]?.day;
   const before=readHistory_(cells_(ss.getSheetByName('History')),c,now).filter(r=>r.day<firstDay);
@@ -175,7 +191,7 @@ function loadRows_(ss,c,m,now,ctl) {
 }
 
 function logs_(ss,c) {
-  return cells_(ss.getSheetByName('Forecasts')).filter(r=>r[1]===c.generation).map(r=>json_(r[4],null));
+  return recentCells_(ss.getSheetByName('Forecasts'),0,Date.now()-(POLICY.evaluationDays+1)*TM.day,320).filter(r=>r[1]===c.generation).map(r=>json_(r[4],null));
 }
 
 function saveForecast_(ss,c,f,logs) {
@@ -190,6 +206,6 @@ function latestRow_(sh) {
 }
 
 function readFeedback_(ss,c) {
-  return cells_(ss.getSheetByName('Feedback')).filter(r=>r[1]===c.generation)
+  return recentCells_(ss.getSheetByName('Feedback'),0,Date.now()-(POLICY.evaluationDays+1)*TM.day,256).filter(r=>r[1]===c.generation)
     .map(r=>({ms:r[0],revision:r[2],client:r[3],pick:r[4],reason:r[5]}));
 }

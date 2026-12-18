@@ -5,6 +5,7 @@ function validateState_(s) {
   for (const o of [...options, ...plan.current, ...plan.unverified]) {
     if (!plan.directory[o.ref] || !Number.isFinite(o.target_eur)) fail_('STATE_REFERENCE');
   }
+  if (s.decision.next && !options.some(o => o.key === s.decision.next)) fail_('STATE_NEXT');
   if (s.decision.pick && !options.some(o => o.key === s.decision.pick)) fail_('STATE_PICK');
   return sizeCheck_(JSON.stringify(s));
 }
