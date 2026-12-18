@@ -161,3 +161,11 @@ Der erste Befehl läuft offline. Der zweite stellt eine öffentliche Umkreissuch
 | Rückmeldung und Mail | Veraltete, doppelte und unbekannte Rückmeldungen, Versandkontingent, Einmaligkeit und wöchentliche Vorschläge. |
 
 Die restliche Abnahme betrifft [das tatsächliche Google-Konto](INSTALLATION.md#abnahme-im-google-konto), die geplanten Clients und einen vom Entwicklungszeitraum getrennten Live-Vergleich.
+
+## Vollständigkeit der Regressionstests
+
+Die Versionsnummer im Namen einer Testdatei bezeichnet die Version, mit der die Tests hinzukamen. Die Tests gelten auch für spätere Versionen, solange die geprüften Regeln bestehen.
+
+Vor dem Testlauf prüft [check-inventory.js](../scripts/check-inventory.js), ob die aufgeführten Testdateien und historischen Auditunterlagen vorhanden und nicht leer sind. Bei einer Umbenennung oder einer neuen dauerhaften Testsuite die Liste mitpflegen. Weitere Dateien mit dem Muster `tests/*.test.js` laufen automatisch mit.
+
+Der Stand von `main` bei `fe5e280` enthielt nur 74 der 128 Tests aus dem geprüften Paket für 2.4.0. Alle 74 bestanden. Nach Wiederherstellung der drei fehlenden Testsuiten laufen wieder 128 Tests. Die Dateiprüfung erkennt keine entfernten Einzelfälle innerhalb einer weiterhin vorhandenen Datei.
