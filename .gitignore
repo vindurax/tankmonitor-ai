@@ -1,0 +1,34 @@
+# Local deployment and credentials
+.clasp.json
+.clasprc*
+.env*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+*token*.json
+private/
+local/
+data/
+backups/
+**/tankmonitor_state.json
+*.zip
+*.csv
+*.xlsx
+*.log
+
+# Local tooling
+node_modules/
+coverage/
+.tmp/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Private export or setup notes
+*API*.txt
+*api_key*
+*.local.*
+*state-private*.json

@@ -1,0 +1,28 @@
+name: Test
+"on":
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm test
+      - name: Confirm reproducible artifacts
+        run: |
+          npm run build
+          npm run examples
+          git diff --exit-code -- dist examples
+          test -z "$(git status --porcelain -- dist examples)"
