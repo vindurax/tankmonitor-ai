@@ -1,4 +1,4 @@
-# Internes Datenmodell · 2.3.1
+# Internes Datenmodell · 2.4.0
 
 Diese Referenz beschreibt die private Arbeitsmappe. Für die Weitergabe an einen KI-Task gilt der [State-Vertrag](STATE.md). Die Spaltenreihenfolge steht in `HEAD` in [Config.gs](../src/Config.gs). Header stehen in Zeile 1, Daten ab Zeile 2. Ausnahmen sind State und Dashboard. Systemzeilen weder sortieren noch manuell löschen.
 
@@ -39,7 +39,8 @@ Felder entstehen bedarfsweise. Zeitpunkte sind Millisekunden, Angaben mit „Tag
 | `tk_ready`, `tk_last`, `truncated`, `mismatch` | Zustimmung plus Schlüssel, letzter direkter TK-Aufruf, Begrenzung auf 80 Stationen, Zeitpunkt des letzten kritischen Quellenwechsels. |
 | `regionKey`, `regionConflict`, `regional` | Schlüssel für Bundesland, konfigurierte Region, Tankzeiten und Regionaloption, Widerspruch zur Quelle, zwischengespeicherter Regionalstand. |
 | `queue`, `skipped`, `importError`, `historyStatus` | Wartende Paare aus Stations- und TankPuls-ID, übersprungene Einträge, letzter Importfehler, veröffentlichte Zusammenfassung. |
-| `profile_since`, `shadow_since` | Jeweilige Untergrenze nach erkanntem Profilbruch, ggf. null. |
+| `policyVersion`, `diagnostics` | Einmalige Invalidierung abgeleiteter Zustände beim Versionswechsel und Cache für die tägliche Slotprüfung. |
+| `profile_since`, `shadow_since`, `comparisonSince` | Basis immer null. Eigene Untergrenzen für das alte Schattenmodell und für die verzögert bzw. adaptiv reagierenden 28-Tage-Varianten. |
 | `reviewDay`, `review`, `scheduleKey`, `schedule` | Tag und Ergebnis der letzten Bewertung, Vergleichsschlüssel und Ergebnis der Taskzeitprüfung. |
 | `sheetRev`, `driveRev`, `exportEnabled`, `distancesRedacted` | Zuletzt erfolgreich veröffentlichte Revisionen, Exportstatus und Verarbeitung mit abgeschalteten Entfernungsklassen. Bei ausstehender Veröffentlichung ist ein erneuter Versuch möglich. |
 | `feedback`, `feedbackError` | Inbox konfiguriert und ggf. Fehler beim Zugriff. |
@@ -54,7 +55,8 @@ Felder entstehen bedarfsweise. Zeitpunkte sind Millisekunden, Angaben mit „Tag
 | `version`, `base`, `wait_ct`, `grade` | Programmversion, Basissorte, damalige Schwelle in ct/l und Qualität. |
 | `meta[j]` | `[id,bestätigt,entfernung_m_oder_null]`. Lokaler Index j für genau diese Prognose, unabhängig von `Control.keys`. Bei direkten Sorten ist die Bestätigung wahr. |
 | `eligible[i]` | Zulässige Startbereiche für Zieltag i ab 0. Je Station `[j,ersterStart,letzterStart,…]`, beide Grenzen inklusive, lokale Minuten im 15-Minuten-Raster. Mehrere Paare erlauben Unterbrechungen. Ohne Freigabe kann das gesamte Array leer sein. |
-| `primary`, `shadow`, `naive` | Basismodell, Modell C und Vortagsregel mit je `action`, `pick` (Schlüssel oder null) und `picks`. Jeder Eintrag `picks[key]` enthält `[j,startminute,score_milli]`. |
+| `primary`, `shadow`, `naive` | Basis, altes Schattenmodell und Vortag mit `action`, `pick` und `picks`. Je Schlüssel `[j,startminute,score_milli]`. |
+| `spot`, `contenders` | Früheste erreichbare Stunde zum aktuellen Stationsranking und kompakte Vergleichswahlen. Die Zeitgrenzen gelten auch bei Warm-up, sofern die Stationen beobachtbar sind. Einzelne Kandidaten können sich enthalten. |
 
 Für `eligible[0] = [[2,570,600]]` sind an Station `meta[2]` heute 09:30, 09:45 und 10:00 als Start zulässig. `picks.D0A = [2,585,1749]` steht für 09:45–10:45 mit Basisscore 1,749 €/l. Nur die zeitgerecht eingefrorene Auswahl wird bewertet. Ausschlüsse von heute ändern weder alte Kandidaten noch die zugehörigen Rohmessungen.
 
@@ -62,4 +64,4 @@ Für `eligible[0] = [[2,570,600]]` sind an Station `meta[2]` heute 09:30, 09:45 
 
 Die Skripteigenschaft `TM_CONTEXT` enthält `generation` und den privaten JSON-String `signature` aus Datenformat, Breitengrad, Längengrad, Radius und Zielsorte. Der Sammler liest beim ersten Wechsel aus 2.1.0 genau diese fachlichen Werte aus der alten 13-teiligen Signatur. Bei Übereinstimmung behält er Generation und Verzeichnis. Einträge, die schon unter 2.1.0 getrennt oder gar nicht erfasst wurden, werden nicht nachträglich zusammengeführt oder ergänzt.
 
-Bei einem Wechsel der Datenbasis werden bisherige Messungen, Importe, Prognosen und Rückmeldungen von der aktuellen Sicht getrennt. Das Stationsverzeichnis wird neu aufgebaut. Alte komprimierte Vektoren benötigen jeweils das zugehörige alte Verzeichnis. Der Sammler behält nur das aktive Verzeichnis. Die reguläre Bereinigung läuft nach 28 × 24 Stunden. Sie erfasst weder die separate Inbox noch externe Kopien oder Versionsverläufe.
+Bei einem Wechsel der Datenbasis beginnt eine neue aktive Sicht. Ab 2.4 archiviert der Sammler ein vorhandenes altes Schlüsselverzeichnis im bei Bedarf angelegten Tab `Dictionaries` mit Generation und `keys_json`. Frühere verlorene Verzeichnisse bleiben unbekannt. Die laufende Stationsliste bildet nur den aktuellen Bestand ab. Snapshots, History, Forecasts und Feedback bleiben erhalten. Die eigene Rohhistorie wächst bei fehlerfreiem Betrieb um 96 Messzeilen je 24 Stunden. Die aktive Sicht liest die jüngsten 57 × 24 Stunden und die letzten 29 × 24 Stunden an Protokollen. History behält auch ältere Intervalle. Die API-Importtiefe bleibt 28 Tage. Archivierung, Versionsverlauf, Inbox und externe Kopien getrennt berücksichtigen.

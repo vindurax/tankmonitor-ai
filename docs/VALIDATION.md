@@ -1,4 +1,22 @@
-# Prüfbericht für 2.3.1
+# Prüfbericht für 2.4.0
+
+Basis 2.3.1 · Schema 5 · Datenformat 1 · Node.js 24.24.0
+
+**128 von 128 Offline-Tests bestanden.** Die unveränderte Basis bestand 102 Tests. Zwei bisherige Erwartungen zur Löschung alter Messungen und Importintervalle prüfen jetzt deren Erhalt. Versions- und Profilwerte sowie die interne Reset-Prüfung folgen der neuen Semantik. Die ursprünglichen Auditdateien blieben unverändert.
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| [26 neue Tests](../tests/release-2.4.test.js) | Niveau, steigende und fallende Reihen, isolierte, ungleiche und gegenläufige Abweichungen, persistente und graduelle Änderungen, Rückkehr, Wochenende und Sondertage, Lücken, Bestandswechsel, Quellwechsel und Ausfall einer Station |
+| Statistik und Entscheidungen | Fenster 7 bis 42, effektive Stichprobe, Quantile, Ankeralter, Migration, Schutz historischer Fehler, früheste Stunde, Alternativen, aktuelle Beobachtungen, Verfügbarkeit, fehlende Messpunkte und Kosten |
+| Zeitschnitt | Spätere Preise ändern die frühere Wahl nicht. Zu spät importierte Tage und rekonstruierte Zielwerte bleiben bei der Fehlerprüfung ausgeschlossen. Isolierte Zwischenspeicher je Bewertungszeitpunkt. |
+| Update in simulierten Diensten | 2.3.1 erzeugte Generation 2. Nach Ausführung des 2.4.0-Builds blieben Kontext, Schlüsselverzeichnis, eine History-Zeile, zwei Forecasts, zwei Snapshots und die Drive-Datei erhalten. |
+| Auslieferung | Sieben aktualisierte synthetische Beispiele, 45 Editorprüfungen in der Node-VM ohne HTTP. Audit-Gegenprobe A bis E bestanden. THIN bleibt eine Plansperre. |
+| Historischer Rücktest | 31 Varianten. Zweimal identische Simulation. Rückkonvertierung einer lokal erzeugten Arbeitsmappe mit den benötigten Tabellenspalten lieferte dasselbe Vergleichsergebnis wie die direkte Eingabe. Kein Test sämtlicher Google-Exportformate. |
+| Belastung | In einer separaten VM-Prüfung mit 80 Stationen, 57 Tagen, 480 Verzeichniseinträgen und 56 synthetischen Protokollen lagen State, Control und Forecast mit rund 11.400, 26.600 und 14.000 Zeichen unter der internen Grenze von 45.000. Die Tagesauswertung mit vorbereitetem Diagnosecache dauerte in diesem Lauf rund sieben Sekunden. |
+
+Die lokalen Zeiten enthalten keine Google-Netzwerk-, Tabellen- oder Triggerkosten. Lange Adressen, zahlreiche Unterbrechungen der Öffnungszeiten und große externe Antwortdaten können den Speicherbedarf erhöhen. Die aktive Sicht ist zeitlich begrenzt, die Tabellen wachsen. [Modellvergleich](MODELLVERGLEICH.md) und [Abnahme nach Installation](INSTALLATION.md#abnahme-im-google-konto) getrennt prüfen. Realbetrieb, Zustellung und wirtschaftlicher Nutzen sind nicht durch die Tests belegt.
+
+## Historischer Prüfstand 2.3.1
 
 16. Dezember 2026 · Schema 5 · Datenformat 1 · Node.js 24.24.0
 

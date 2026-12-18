@@ -2,6 +2,14 @@
 
 Der [Schnellstart](../README.md#in-wenigen-schritten-zum-ersten-lauf) führt vom leeren Google Sheet zur ersten Messung. Diese Anleitung beschreibt die Entscheidungen danach. Nur eine Person sollte Trigger für dasselbe Projekt installieren. Jede Person sieht in Apps Script ihre eigenen installierbaren Trigger.
 
+## Update von 2.3.1 auf 2.4.0
+
+1. Sichere bei Bedarf eine private Kopie. Ersetze den ganzen Inhalt von Code.gs im bisherigen gebundenen Projekt durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei clasp ausschließlich die Module aktualisieren. Konfiguration, Schlüssel, Trigger, Verzeichnisse und Tabellen beibehalten. Weder `setup` noch `startHistory` erneut ausführen.
+2. Führe `selfTest` aus. Erwartet sind 45 Prüfungen. Beim nächsten neuen Messintervall verwirft der Sammler alte Profilgrenzen und abhängige Zwischenergebnisse automatisch. Eine bereits veröffentlichte Revision kann bis dahin noch 2.3.1 zeigen.
+3. Kontrolliere `model = 2.4.0`, `schema = 5`, dieselbe Generation bei unveränderter Datenbasis, `profile_since = null`, plausible `profile_from` und identische Revision in State und Drive. Prüfe bei den ersten beiden Taskterminen `Forecasts`, insbesondere Startbereiche und Vergleichsmodelle. Bei gesperrtem Plan können weiterhin aktuelle Beobachtungen vorliegen.
+4. Übernimm den Codeblock der [Task-Vorlage](../Task-Instruktionen.txt) je Client mit Deinen bisherigen Links, Vergleichslitern und Inbox-Einstellungen. Eigene Leser müssen `neutral`, `decision.next`, Schlüssel wie `D0N` und zusätzliche Felder tolerieren. Das Script ändert keine externen Aufgaben.
+5. Überwache Tabellengröße und Laufzeit (`Control.total_ms`). Die Rohdaten wachsen weiter, die aktive Sicht bleibt begrenzt. Systemzeilen unverändert lassen. Vor einem Rückwechsel sichern, denn alte Versionen können Daten nach 28 Tagen löschen. Die folgenden Abschnitte dokumentieren historische Versionswechsel.
+
 ## Update von 2.3.0 auf 2.3.1
 
 1. Ersetze im selben gebundenen Projekt den gesamten Inhalt von Code.gs durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei bestehender clasp-Installation nur die Module aktualisieren. Lass Config, Control, Trigger und Skripteigenschaften unverändert. Kein `setup`, kein neuer Import. `provider = auto` kann bleiben.

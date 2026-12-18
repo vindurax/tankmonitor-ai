@@ -1,6 +1,15 @@
 # Roadmap
 
-**Stand 16.12.2026 · 2.3.1 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
+## Übergabe 2.4.0
+
+- Ausgehend vom Release 2.3.1. Die vorläufige Referenz ist ein neutrales Sieben-Tage-Profil ohne harten Neustart. Tageszeiten und Stationswahl stehen im Mittelpunkt. [Modellvergleich und Reproduktion](docs/MODELLVERGLEICH.md).
+- Ausgeführt mit Node.js 24.24.0 und Python 3. Basistests, `npm run build`, `npm run examples`, `npm test`, `node docs/audit-2.2.0/repro.js`, VM-Upgrade, synthetischer Lastfall, `node scripts/compare.js` mit und ohne privates Archiv, `python3 scripts/archive.py` auf einer Testarbeitsmappe, `node scripts/check-profile.js` und erneute Prüfung im entpackten ZIP. [Prüfbericht](docs/VALIDATION.md).
+- Im Betrieb zuerst zwei aufeinanderfolgende Tasktermine prüfen. Vor einem Modellwechsel neue zeitlich getrennte Fälle einschließlich Enthaltungen, Warten, Wochenenden und fehlender Ergebnisse bewerten. Die wirtschaftliche Überlegenheit bleibt unbelegt. Die produktive Entscheidung ändert sich durch keinen automatischen Modellwechsel.
+- Offen bleiben Apps-Script-Laufzeit und Kontingente im tatsächlichen Konto, langfristiges Tabellenwachstum, Wechsel zwischen Quellen, wiederholbare Sondertagseffekte und Nutzen der Vortagsregel bei abrupt veränderten Preiswellen. Veröffentlichung, Uhrzeiten und Installation bleiben unter Nutzerkontrolle.
+
+## Frühere Planung
+
+**Historischer Stand 16.12.2026 · 2.3.1 · Schema 5 · Datenformat 1.** Der Browser-Build und die Offline-Prüfungen sind fertig. Die historische Gegenprobe umfasst 27 Berliner Tagesfenster. Die [Ergebnisse](docs/VALIDATION.md) sind eine Entwicklungsstichprobe. Die Abnahme in einem echten Google-Konto steht aus.
 
 | Bereich | Aktueller Stand | Nächster Nachweis |
 | --- | --- | --- |

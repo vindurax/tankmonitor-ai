@@ -2,7 +2,7 @@
 
 **Heute tanken oder warten?** Tankmonitor vergleicht erreichbare Stundenfenster bei Tankstellen in Deiner Umgebung. Er speichert die Entscheidung und prüft später an den tatsächlich abgerufenen Preisen, wie teuer die gewählte Stunde im Vergleich zu den Alternativen war.
 
-Google Apps Script V8 · Google Sheets · Deutschland · Version 2.3.1 · State-Schema 5 · [MIT](LICENSE)
+Google Apps Script V8 · Google Sheets · Deutschland · Version 2.4.0 · State-Schema 5 · [MIT](LICENSE)
 
 > **ABWARTEN** · Freitag, 11.12., 07:00–08:00 Uhr
 >
@@ -30,7 +30,7 @@ Dieses [synthetische Beispiel](examples/normal.json) verwendet E5 als Indikator.
 
 Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Freigabe oder eine Web-App. Die Anwendung funktioniert auch ohne KI. Die Kontodienste und den Empfang einer echten Mail prüfst Du einmalig mit dem [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto).
 
-**[Update von 2.3.0](docs/INSTALLATION.md#update-von-230-auf-231)** im selben Projekt. Ersetze den Code und die private Task-Vorlage. Kein neues Setup. Bei einem kurzen Ausfall zeigt das Dashboard ggf. noch eingeschränkte Planfenster mit Quelle und Alter der letzten Messung. Der Abruffehler bleibt sichtbar. Ein Preisalarm erfordert eine neue Messung.
+**[Update von 2.3.1](docs/INSTALLATION.md#update-von-231-auf-240)** im selben Projekt. Ersetze den Code und die private Task-Vorlage. Kein neues Setup. Bei einem kurzen Ausfall zeigt das Dashboard ggf. noch eingeschränkte Planfenster mit Quelle und Alter der letzten Messung. Der Abruffehler bleibt sichtbar. Ein Preisalarm erfordert eine neue Messung.
 
 **[Update von 2.2.0](docs/INSTALLATION.md#update-von-220-auf-230)** im bestehenden Projekt durchführen und die private Task-Beschreibung erneuern. Messreihe, Schema 5 und Datenformat 1 bleiben erhalten. Bei einer fehlenden Fehlerschätzung zeigt das Dashboard trotz rechnerischen Wartevorteils „Fehlerschätzung fehlt noch“.
 
@@ -65,7 +65,7 @@ flowchart TD
   H["Importierte Preisintervalle"] --> M["Stationsprofile"]
   S --> M
   M --> D["Fenster und Warteentscheidung"]
-  M --> V["Vergleichsmodell C"]
+  M --> V["Vergleichsmodelle"]
   D --> A["Dashboard und private JSON-Datei"]
   D --> F["Gespeicherte Prognosen"]
   V --> F
@@ -81,9 +81,11 @@ flowchart TD
 
 **B · Überprüfung.** Zu jeder geplanten Zustellung zählt die letzte rechtzeitig erstellte Modellentscheidung. Spätere Messungen bewerten die Auswahl gegenüber einem Kauf heute, der Vortagsregel und dem rückblickend besten beobachtbaren Fenster. Fehlende Ergebnisse werden gezählt.
 
-**C · Parallelvergleich.** Das Basismodell arbeitet mit sieben Tagen. Die Variante nutzt bis zu 28 Tage für Tagesformen und prüft länger anhaltende Strukturänderungen. Sie kann weder das lokale Urteil ändern noch selbst in den Produktivbetrieb wechseln.
+**C · Parallelvergleich.** Die vorläufige Basis lernt aus sieben Kalendertagen, einschließlich Wochenenden und Sondertagen. Vorgaben zur Öffnung gelten weiterhin. Eine auffällige Tagesform löst keinen Neustart mehr aus. Längere, gewichtete und kalendarische Varianten laufen zur Kontrolle mit. Der [Modellvergleich](docs/MODELLVERGLEICH.md) beschreibt die Grenzen der Aussagekraft.
 
 **D · Nutzbarkeit.** Die Ausgabe trennt Messung, Prognose, Sortiment und Öffnung. Soweit vorhanden enthält sie eine zweite Station und ein zeitversetztes Ersatzfenster. Eine KI kann externe Erkenntnisse einbeziehen und eine abweichende Wahl begründen.
+
+**Wenn Du bald tanken musst.** Lies zuerst „Beobachtet“ samt Messzeit. Die Zeile „Früher günstig“ zeigt gegebenenfalls das früheste volle Fenster bis 0,5 ct/l über der besten vergleichbaren Stunde des ersten verfügbaren Tages. „Jetzt minus Plan“ vergleicht den gemessenen Preis mit der Prognose. „Heute minus später“ vergleicht zwei Prognosen. Positive Werte begünstigen jeweils die zweite Option. Bei 50 Litern entspricht 1 ct/l genau 0,50 €. Fahrkosten und Reichweite kennt das Modell nicht.
 
 **Regelbrüche im Markt.** Das lokale Urteil und die Vorschläge für Taskzeiten kennen bevorstehende Änderungen von Preisregeln, Steuern oder Rabatten nicht. Die aktualisierten KI-Tasks prüfen solche Änderungen bei jedem Lauf. Ohne KI kannst Du die Auswahl mit `deadline` auf Fenster vor dem Wechsel begrenzen. Leere `deadline` danach wieder, sonst blockiert der abgelaufene Termin weitere Vorschläge.
 
@@ -96,6 +98,7 @@ flowchart TD
 | [Datenvertrag](docs/STATE.md) | JSON, Einheiten, Qualitätsflags, KI-Rückmeldungen |
 | [Internes Datenmodell](docs/DATENMODELL.md) | Tabellen, Preisvektoren, Control, Forecasts und Generation |
 | [Änderungen](CHANGELOG.md) und Audits [2.1.0](docs/AUDIT-2.1.0.md), [2.2.0](docs/AUDIT-2.2.0.md) | Versionswechsel und ursprüngliche Befunde |
+| [Modellvergleich](docs/MODELLVERGLEICH.md) | Rücktest, Messgrößen, Szenarien und Auswahlgrenzen |
 | [Prüfbericht](docs/VALIDATION.md) | Gegenproben, Lasttest, Grenzen des historischen Vergleichs |
 | [Arbeitsregeln](AGENTS.md) und [Roadmap](ROADMAP.md) | Einstieg in den Code, nächste überprüfbare Schritte |
 | [Datennutzung](DATA-NOTICE.md) | Quellen, Zweckbindung und private Daten |

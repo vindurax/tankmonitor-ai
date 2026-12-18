@@ -1,5 +1,7 @@
 # Datenquellen und Nutzungszweck
 
+Seit 2.4 bleiben die historischen Messungen, Importe, Prognosen und angenommenen Rückmeldungen in der privaten Tabelle erhalten. Bei einem Generationswechsel wird das bisherige Schlüsselverzeichnis gesichert. Prüfe Speicherverbrauch und Freigaben regelmäßig. Auch lokal pseudonymisierte Vergleichsdateien können durch Preise und Zeitpunkte Rückschlüsse auf den Standort erlauben.
+
 Tankmonitor dient der privaten Verbraucherinformation über Kraftstoffpreise. Die Software verarbeitet Stationsdaten, bildet eigene Kennzahlen und schätzt mögliche spätere Preise. Die an der Tankstelle ausgewiesenen Preise sind entscheidend.
 
 **Markttransparenzstelle für Kraftstoffe (MTS-K) über [Tankerkönig](https://www.tankerkoenig.de) · [Creative Commons Namensnennung 4.0](https://creativecommons.org/licenses/by/4.0/deed.de) · [TankPuls](https://tankpuls.de/)**. Eigene Auswahl, Zeitrasterung, statistische Auswertung und Schätzung von ROZ 98. Die zugehörigen Lizenz- und Vertragsbedingungen sind je Bezugsweg zu beachten.

@@ -1,5 +1,15 @@
 # Änderungen
 
+## 2.4.0 · Modell und Tankentscheidung
+
+[Update von 2.3.1](docs/INSTALLATION.md#update-von-231-auf-240) · [Vergleich](docs/MODELLVERGLEICH.md) · [Prüfung](docs/VALIDATION.md)
+
+- Die Tagesform nutzt sieben Kalendertage ohne Tagesgruppen. Öffnungszeiten, Vorlauf, Schließpuffer, Sondertage und Fristen gelten weiter. Historische Profile, Preisniveau, Trend, Bewertung und Taskzeiten haben eigene Zeitgrenzen.
+- Gleichgerichtete Änderungen werden stationsweise geprüft. Die Basis meldet einen Verdacht oder eine Bestätigung ohne Löschung von Trainingstagen. Instabilität und erhöhte Fehler begrenzen die Aussagekraft. Sie sperren das modellgestützte Warten.
+- Das Dashboard zeigt die aktuelle Beobachtung, eine gegebenenfalls frühere günstige Stunde, den Vergleich zum aktuellen Preis und rückblickende Entscheidungskosten. Die KI-Vorlage behält drei Abschnitte bei.
+- Entscheidungskosten, Quantile, Treffer, Verfügbarkeit, Vergleich mit der frühesten Stunde und parallele Kandidaten sind prüfbar. Die Grenzen der verfügbaren Evidenz bleiben erheblich.
+- Schema 5 und Datenformat 1 bleiben erhalten. Neue optionale Felder, Profilwert neutral und Optionsschlüssel N berücksichtigen. Frühere Profilgrenzen werden automatisch verworfen. Die aktive Generation bleibt bestehen. Bisherige Rohdaten bleiben erhalten und belegen fortlaufend Speicher.
+
 ## 2.3.1 · 16.12.2026
 
 [Update von 2.3.0](docs/INSTALLATION.md#update-von-230-auf-231) · [Prüfbericht](docs/VALIDATION.md)
