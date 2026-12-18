@@ -1,5 +1,11 @@
 # Roadmap
 
+## Übergabe 2.4.1
+
+- Keine neue Preisregel. Schema 5 und Datenformat 1 bleiben erhalten. Die vollständigen Regressionstests gehören wieder zum Release.
+- Lokal unter Node.js 24.24.0 bestanden auf der Basis 128 Tests und nach `npm run build`, `npm run examples` und `npm test` alle 129 Tests. Die Migration von 2.4.0 ist zusätzlich abgedeckt.
+- Die Simulation ersetzt keine Abnahme im Google-Konto. Beim nächsten regulären Lauf Modellversion und Generation prüfen. Die wirtschaftliche Bewertung der Kandidaten bleibt offen.
+
 ## Übergabe 2.4.0
 
 - Ausgehend vom Release 2.3.1. Die vorläufige Referenz ist ein neutrales Sieben-Tage-Profil ohne harten Neustart. Tageszeiten und Stationswahl stehen im Mittelpunkt. [Modellvergleich und Reproduktion](docs/MODELLVERGLEICH.md).

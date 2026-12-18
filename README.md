@@ -2,7 +2,7 @@
 
 **Heute tanken oder warten?** Tankmonitor vergleicht erreichbare Stundenfenster bei Tankstellen in Deiner Umgebung. Er speichert die Entscheidung und prüft später an den tatsächlich abgerufenen Preisen, wie teuer die gewählte Stunde im Vergleich zu den Alternativen war.
 
-Google Apps Script V8 · Google Sheets · Deutschland · Version 2.4.0 · State-Schema 5 · [MIT](LICENSE)
+Google Apps Script V8 · Google Sheets · Deutschland · Version 2.4.1 · State-Schema 5 · [MIT](LICENSE)
 
 > **ABWARTEN** · Freitag, 11.12., 07:00–08:00 Uhr
 >
@@ -29,6 +29,8 @@ Dieses [synthetische Beispiel](examples/normal.json) verwendet E5 als Indikator.
 6. Optional nach erfolgreichem TankPuls-Abruf `startHistory` ausführen. Anschließend `enableCollector` starten, auch ohne Import. Prüfe nach 15–30 Minuten die nächste Messung und eine geänderte `revision`. Ein Trigger wacht alle fünf Minuten auf. Regulär erfolgt eine Preisabfrage je UTC-Viertelstunde.
 
 Für den Browserweg brauchst Du weder Node.js noch `clasp`, eine öffentliche Freigabe oder eine Web-App. Die Anwendung funktioniert auch ohne KI. Die Kontodienste und den Empfang einer echten Mail prüfst Du einmalig mit dem [Abnahmeprotokoll](docs/INSTALLATION.md#abnahme-im-google-konto).
+
+**[Update von 2.4.0](docs/INSTALLATION.md#update-von-240-auf-241)** · Die Entscheidungsregeln bleiben gleich. Für bestehende Installationen ist das Update optional.
 
 **[Update von 2.3.1](docs/INSTALLATION.md#update-von-231-auf-240)** im selben Projekt. Ersetze den Code und die private Task-Vorlage. Kein neues Setup. Bei einem kurzen Ausfall zeigt das Dashboard ggf. noch eingeschränkte Planfenster mit Quelle und Alter der letzten Messung. Der Abruffehler bleibt sichtbar. Ein Preisalarm erfordert eine neue Messung.
 

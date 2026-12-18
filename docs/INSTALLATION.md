@@ -2,6 +2,12 @@
 
 Der [Schnellstart](../README.md#in-wenigen-schritten-zum-ersten-lauf) führt vom leeren Google Sheet zur ersten Messung. Diese Anleitung beschreibt die Entscheidungen danach. Nur eine Person sollte Trigger für dasselbe Projekt installieren. Jede Person sieht in Apps Script ihre eigenen installierbaren Trigger.
 
+## Update von 2.4.0 auf 2.4.1
+
+Für die wiederhergestellten Tests ist kein Update im Sheet erforderlich. Für einen einheitlichen Versionsstand ersetze im bestehenden Projekt den Inhalt von Code.gs durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs) und starte `selfTest`. Bei clasp nur die Module aktualisieren. Kein erneutes Setup und kein Import. Der Versionswechsel verwirft beim nächsten regulären Messlauf abgeleitete Zwischenergebnisse. Prüfe danach `model = 2.4.1` und `schema = 5`. Die Task-Vorlage unterscheidet sich nur in der Versionszeile.
+
+Beim direkten Update von 2.3.1 auf 2.4.1 gelten die folgenden Schritte mit der Zielversion 2.4.1.
+
 ## Update von 2.3.1 auf 2.4.0
 
 1. Sichere bei Bedarf eine private Kopie. Ersetze den ganzen Inhalt von Code.gs im bisherigen gebundenen Projekt durch [dist/Tankmonitor.gs](../dist/Tankmonitor.gs). Bei clasp ausschließlich die Module aktualisieren. Konfiguration, Schlüssel, Trigger, Verzeichnisse und Tabellen beibehalten. Weder `setup` noch `startHistory` erneut ausführen.

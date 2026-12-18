@@ -1,3 +1,7 @@
+# Prüfbericht für 2.4.1
+
+Unter Node.js 24.24.0 bestanden lokal 129 von 129 Tests. Die [Migrationstests](../tests/release-2.4.test.js) simulieren jetzt beide Ausgangsversionen 2.3.1 und 2.4.0. Sie prüfen den Erhalt der Generation, des Schlüsselverzeichnisses und vorhandener Messwerte beim Verwerfen abgeleiteter Zwischenergebnisse. Im erzeugten Apps-Script-Build änderte sich gegenüber 2.4.0 ausschließlich die Versionsangabe.
+
 # Prüfbericht für 2.4.0
 
 Basis 2.3.1 · Schema 5 · Datenformat 1 · Node.js 24.24.0

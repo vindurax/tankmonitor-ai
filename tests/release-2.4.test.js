@@ -135,13 +135,13 @@ test('regret, euros, directional errors and conditional denominators',()=>{
   assert.equal(s.regret_ct,1);
   assert.equal(s.p95_ct,1);
 });
-test('upgrading control keeps observations and invalidates derived caches once',()=>{
+for (const previous of ['2.3.1','2.4.0']) test('upgrading control from '+previous+' keeps observations and invalidates derived caches',()=>{
   const a=prepared();a.tick(0);
   const ctl=a.ctl(), stored=a.sheet('Control').rows[1], raw=JSON.stringify(a.sheet('Snapshots').rows);
-  Object.assign(ctl,{profile_since:next,shadow_since:next,review:{legacy:true},policyVersion:'2.3.1'});
+  Object.assign(ctl,{profile_since:next,shadow_since:next,review:{legacy:true},policyVersion:previous});
   stored[0]=JSON.stringify(ctl);
   a.tick();
-  assert.equal(a.ctl().policyVersion,'2.4.0');
+  assert.equal(a.ctl().policyVersion,require('../package.json').version);
   assert.equal(a.ctl().profile_since,null);
   assert.equal(a.ctl().review.legacy,undefined);
   assert.equal(a.ctl().generation,ctl.generation);
