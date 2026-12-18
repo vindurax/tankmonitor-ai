@@ -1,6 +1,6 @@
 {
   "name": "tankmonitor",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Regionale Tankfenster und prüfbare Preisprognosen mit Apps Script und Google Sheets",
   "license": "MIT",
   "private": true,

@@ -1,4 +1,4 @@
-Tankmonitor 2.4 · Version 2.4.0 · Einrichtung für ChatGPT und Gemini
+Tankmonitor 2.4 · Version 2.4.1 · Einrichtung für ChatGPT und Gemini
 
 1. Öffne eine private Kopie dieser Datei. Fülle zuerst STATE_URL mit dem Drive-Link aus State!A3 und SHEET_URL mit dem Link zum zugehörigen Google Sheet aus. Ersetze beide Platzhalter vollständig, einschließlich der eckigen Klammern. Speichere private Links niemals im Repository.
 2. Setze CLIENT auf chatgpt oder gemini. Passe VERGLEICHSLITER an Deine übliche Tankmenge an (Standard 50 l). Das ist eine Rechengröße, keine Angabe zum Tankstand. Lass INBOX_URL auf AUS, außer Du hast die separate Inbox eingerichtet und erlaubst ausdrücklich das Anhängen einer Rückmeldung.

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2.4.1 · Vollständige Regressionstests
+
+- Drei Testsuiten mit 54 Fällen und vier Auditdateien aus dem geprüften Paket sind wieder im Repository. Vor dem Testlauf prüft `npm test` die erforderlichen Dateien.
+- [Update von 2.4.0](docs/INSTALLATION.md#update-von-240-auf-241) optional. Preislogik, Schema 5 und Datenformat 1 bleiben gleich. Beim Versionswechsel werden abgeleitete Zwischenergebnisse neu aufgebaut.
+
 ## 2.4.0 · Modell und Tankentscheidung
 
 [Update von 2.3.1](docs/INSTALLATION.md#update-von-231-auf-240) · [Vergleich](docs/MODELLVERGLEICH.md) · [Prüfung](docs/VALIDATION.md)
